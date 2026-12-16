@@ -1,7 +1,8 @@
-import io
 import logging
 import re
+import shutil
 from datetime import timedelta
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import django.core.mail as mail
@@ -10,14 +11,13 @@ from django.conf import settings
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db.models import Avg, Count
 from django.http import Http404
 from django.test import override_settings
 from django.urls import path
 from django.utils import timezone
-from PIL import Image
 from rest_framework import exceptions, serializers, status
 from rest_framework.authentication import BaseAuthentication
+from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, APITestCase
@@ -25,13 +25,14 @@ from rest_framework.views import APIView
 
 import recipes.tests.media_utils as media_utils
 import recipes.utils.exception as Exceptions
-import recipes.utils.filtering as Filtering
-import recipes.utils.permission as Permissions
 import recipes.utils.security as Security
-import recipes.utils.validation as Validation
 import recipes.utils.verification as Verification
-from recipes.models.recipe import Rating, Recipe, SubmitStatuses
+from recipes.filters import NormalizedSearchFilter
+from recipes.models.recipe import Recipe
 from recipes.models.user import EmailRecord, User
+from recipes.permissions import IsAdmin, IsAdminOrModerator, IsUser, IsVerified, is_admin, is_moderator
+from recipes.serializers.user import UserSmallData
+from recipes.views.base import actor
 
 
 class ForcedAuthentication(BaseAuthentication):
@@ -71,8 +72,15 @@ class ExceptionView(APIView):
                 raise Exception('An internal error occurred.')
 
 
+class PaginatedUserView(ListAPIView):
+    queryset = User.objects.order_by('pk')
+    serializer_class = UserSmallData
+    filter_backends = []
+
+
 urlpatterns = [
     path('test/exceptions/<str:exception_type>', ExceptionView.as_view()),
+    path('test-pagination', PaginatedUserView.as_view()),
 ]
 
 
@@ -121,7 +129,9 @@ class TestExceptionHandler(APITestCase):
         self.assertEqual(response.data, {'detail': 'Internal server error.'})
 
 
-class TestSearchFunction(APITestCase):
+class TestNormalizedSearch(APITestCase):
+    """recipes.filters.NormalizedSearchFilter: every term must match one of the fields, normalised."""
+
     def setUp(self):
         self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
         self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
@@ -130,7 +140,6 @@ class TestSearchFunction(APITestCase):
             name='Pasta with Meat Sauce',
             prep_time=30,
             calories=600,
-            submit_status=1,
             user=self.user1,
         )
         self.recipe2 = Recipe.objects.create(
@@ -138,249 +147,71 @@ class TestSearchFunction(APITestCase):
             name='Spicy Chicken Curry',
             prep_time=45,
             calories=500,
-            submit_status=1,
             user=self.user2,
         )
         self.recipe3 = Recipe.objects.create(
-            title='Apple Pie', name='Sweet Apple Pie', prep_time=60, calories=450, submit_status=1, user=self.user1
+            title='Apple Pie', name='Sweet Apple Pie', prep_time=60, calories=450, user=self.user1
         )
         self.recipe4 = Recipe.objects.create(
             title='Banana Bread',
             name='Moist Banana Bread',
             prep_time=75,
             calories=300,
-            submit_status=1,
             user=self.user2,
         )
         self.qryset = Recipe.objects.all()
 
+    def search(self, field_names, search_string):
+        view = SimpleNamespace(search_fields=field_names)
+        request = Request(APIRequestFactory().get('', {'search': search_string}))
+        return NormalizedSearchFilter().filter_queryset(request, self.qryset, view)
+
     def test_basic_keyword_match(self):
         field_names = ['title', 'name']
         search_string = 'Spaghetti'
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 1)
         self.assertEqual(filtered_qryset.first().title, 'Spaghetti Bolognese')
 
     def test_multiple_keywords(self):
         field_names = ['title', 'name']
         search_string = 'Sweet Pie'
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 1)
         self.assertEqual(filtered_qryset.first().title, 'Apple Pie')
 
     def test_case_insensitivity(self):
         field_names = ['title', 'name']
         search_string = 'chIcKeN'
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 1)
         self.assertEqual(filtered_qryset.first().title, 'Chicken Curry')
 
     def test_plural_and_possessive_endings(self):
         field_names = ['title', 'name']
         search_string = "Apples's Pies"
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 1)
         self.assertEqual(filtered_qryset.first().title, 'Apple Pie')
 
     def test_no_matches(self):
         field_names = ['title', 'name']
         search_string = 'Lasagna'
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 0)
 
     def test_empty_search_string(self):
         field_names = ['title', 'name']
         search_string = ''
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), self.qryset.count())
 
     def test_search_across_multiple_fields(self):
         field_names = ['title', 'name']
         search_string = 'Moist Bread'
-        filtered_qryset = Filtering.search(self.qryset, field_names, search_string)
+        filtered_qryset = self.search(field_names, search_string)
         self.assertEqual(filtered_qryset.count(), 1)
         self.assertEqual(filtered_qryset.first().title, 'Banana Bread')
-
-
-class TestOrderByFunction(APITestCase):
-    def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
-        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
-        self.user3 = User.objects.create(email='user3@example.com', name='John Smith', email_verified_at=timezone.now())
-        self.user4 = User.objects.create(email='user4@example.com', name='Jane Doe', email_verified_at=timezone.now())
-        self.recipe1 = Recipe.objects.create(
-            title='Spaghetti Bolognese',
-            name='Pasta with Meat Sauce',
-            prep_time=30,
-            calories=600,
-            submit_status=SubmitStatuses.ACCEPTED,
-            created_at=timezone.now() - timedelta(days=5),
-            user=self.user1,
-        )
-        self.recipe2 = Recipe.objects.create(
-            title='Chicken Curry',
-            name='Spicy Chicken Curry',
-            prep_time=45,
-            calories=500,
-            submit_status=SubmitStatuses.ACCEPTED,
-            created_at=timezone.now() - timedelta(days=10),
-            user=self.user2,
-        )
-        self.recipe3 = Recipe.objects.create(
-            title='Apple Pie',
-            name='Sweet Apple Pie',
-            prep_time=60,
-            calories=450,
-            submit_status=SubmitStatuses.ACCEPTED,
-            created_at=timezone.now() - timedelta(days=2),
-            user=self.user1,
-        )
-        self.recipe4 = Recipe.objects.create(
-            title='Banana Bread',
-            name='Moist Banana Bread',
-            prep_time=75,
-            calories=300,
-            submit_status=SubmitStatuses.ACCEPTED,
-            created_at=timezone.now() - timedelta(days=8),
-            user=self.user2,
-        )
-        Rating.objects.create(
-            recipe=self.recipe1, user=self.user1, stars=2, created_at=timezone.now() - timedelta(days=3)
-        )
-        Rating.objects.create(
-            recipe=self.recipe1, user=self.user2, stars=5, created_at=timezone.now() - timedelta(days=4)
-        )
-        Rating.objects.create(
-            recipe=self.recipe1, user=self.user3, stars=4, created_at=timezone.now() - timedelta(days=9)
-        )
-        Rating.objects.create(
-            recipe=self.recipe2, user=self.user1, stars=5, created_at=timezone.now() - timedelta(days=3)
-        )
-        Rating.objects.create(
-            recipe=self.recipe2, user=self.user2, stars=4, created_at=timezone.now() - timedelta(days=5)
-        )
-        Rating.objects.create(
-            recipe=self.recipe2, user=self.user3, stars=1, created_at=timezone.now() - timedelta(days=11)
-        )
-        Rating.objects.create(
-            recipe=self.recipe3, user=self.user1, stars=5, created_at=timezone.now() - timedelta(days=1)
-        )
-        Rating.objects.create(
-            recipe=self.recipe3, user=self.user2, stars=4, created_at=timezone.now() - timedelta(days=8)
-        )
-        Rating.objects.create(
-            recipe=self.recipe3, user=self.user3, stars=2, created_at=timezone.now() - timedelta(days=10)
-        )
-        Rating.objects.create(
-            recipe=self.recipe3, user=self.user4, stars=5, created_at=timezone.now() - timedelta(days=9)
-        )
-        self.qryset = Recipe.objects.all()
-
-    def test_order_by_simple_fields(self):
-        vdata = {'order_by': ['name', '-title', 'calories', '-prep_time']}
-        ordered_qryset = Filtering.order_by(self.qryset, vdata)
-        expected_qryset = [self.recipe4, self.recipe1, self.recipe2, self.recipe3]
-        self.assertEqual(list(ordered_qryset), list(expected_qryset))
-
-    def test_order_by_with_time_window(self):
-        vdata = {'order_by': ['-avg_rating'], 'order_time_window': 7}
-        replace = {'avg_rating': (Avg, 'rating__stars', 'rating')}
-        ordered_qryset = Filtering.order_by(self.qryset, vdata, **replace)
-        expected_qryset = [self.recipe3, self.recipe2, self.recipe1, self.recipe4]
-        self.assertEqual(list(ordered_qryset), list(expected_qryset))
-
-    def test_order_by_multiple_with_time_window(self):
-        vdata = {'order_by': ['-rating_count', '-avg_rating'], 'order_time_window': 7}
-        replace = {'rating_count': (Count, 'rating', 'rating'), 'avg_rating': (Avg, 'rating__stars', 'rating')}
-        ordered_qryset = Filtering.order_by(self.qryset, vdata, **replace)
-        expected_qryset = [self.recipe2, self.recipe1, self.recipe3, self.recipe4]
-        self.assertEqual(list(ordered_qryset), list(expected_qryset))
-
-    def test_order_by_without_time_window(self):
-        vdata = {'order_by': ['-rating_count', '-avg_rating']}
-        replace = {'rating_count': (Count, 'rating', 'rating'), 'avg_rating': (Avg, 'rating__stars', 'rating')}
-        self.qryset = self.qryset.annotate(rating_count=Count('rating'), avg_rating=Avg('rating__stars'))
-        ordered_qryset = Filtering.order_by(self.qryset, vdata, **replace)
-        expected_qryset = [self.recipe3, self.recipe1, self.recipe2, self.recipe4]
-        self.assertEqual(list(ordered_qryset), list(expected_qryset))
-
-
-class TestPaginateFunction(APITestCase):
-    def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
-        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
-        self.recipe1 = Recipe.objects.create(
-            title='Spaghetti Bolognese',
-            name='Pasta with Meat Sauce',
-            prep_time=30,
-            calories=600,
-            submit_status=1,
-            user=self.user1,
-        )
-        self.recipe2 = Recipe.objects.create(
-            title='Chicken Curry',
-            name='Spicy Chicken Curry',
-            prep_time=45,
-            calories=500,
-            submit_status=1,
-            user=self.user2,
-        )
-        self.recipe3 = Recipe.objects.create(
-            title='Apple Pie', name='Sweet Apple Pie', prep_time=60, calories=450, submit_status=1, user=self.user1
-        )
-        self.recipe4 = Recipe.objects.create(
-            title='Banana Bread',
-            name='Moist Banana Bread',
-            prep_time=75,
-            calories=300,
-            submit_status=1,
-            user=self.user2,
-        )
-        self.qryset = Recipe.objects.all()
-
-    def serialize_function(self, queryset):
-        return [{'title': recipe.title} for recipe in queryset]
-
-    def test_basic_pagination(self):
-        vdata = {'page': 1, 'page_size': 2}
-        result = Filtering.paginate(self.qryset, vdata, self.serialize_function)
-        self.assertEqual(result['count'], self.qryset.count())
-        self.assertEqual(result['page'], 1)
-        self.assertEqual(result['page_size'], 2)
-        self.assertEqual(len(result['results']), 2)
-        self.assertEqual(result['results'][0]['title'], 'Spaghetti Bolognese')
-        self.assertEqual(result['results'][1]['title'], 'Chicken Curry')
-
-    def test_page_number_exceeds_total_pages(self):
-        vdata = {'page': 3, 'page_size': 2}
-        result = Filtering.paginate(self.qryset, vdata, self.serialize_function)
-        self.assertEqual(result['count'], self.qryset.count())
-        self.assertEqual(result['page'], 3)
-        self.assertEqual(result['page_size'], 2)
-        self.assertEqual(len(result['results']), 0)
-
-    def test_page_size_zero(self):
-        vdata = {'page': 1, 'page_size': 0}
-        result = Filtering.paginate(self.qryset, vdata, self.serialize_function)
-        self.assertEqual(result['count'], self.qryset.count())
-        self.assertEqual(result['page'], 1)
-        self.assertEqual(result['page_size'], 0)
-        self.assertEqual(len(result['results']), 0)
-
-    def test_less_than_page_size_results(self):
-        vdata = {'page': 2, 'page_size': 3}
-        result = Filtering.paginate(self.qryset, vdata, self.serialize_function)
-        self.assertEqual(result['count'], self.qryset.count())
-        self.assertEqual(result['page'], 2)
-        self.assertEqual(result['page_size'], 3)
-        self.assertEqual(len(result['results']), 1)
-        self.assertEqual(result['results'][0]['title'], 'Banana Bread')
-
-    def test_serialization_function(self):
-        vdata = {'page': 1, 'page_size': 2}
-        result = Filtering.paginate(self.qryset, vdata, self.serialize_function)
-        expected_results = [{'title': recipe.title} for recipe in self.qryset[:2]]
-        self.assertEqual(result['results'], expected_results)
 
 
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
@@ -403,58 +234,85 @@ class TestPermissions(APITestCase):
         extra = {'HTTP_ADMINCODE': admin_code} if admin_code else {}
         return Request(self.factory.get('', **extra), authenticators=[ForcedAuthentication(user)])
 
-    def test_user_function(self):
-        self.assertEqual(Permissions.user(self.drf_request(self.user)), self.user)
-        self.assertEqual(Permissions.user(self.drf_request(self.unverified_user)), self.unverified_user)
-        with self.assertRaises(exceptions.NotAuthenticated):
-            Permissions.user(self.drf_request())
+    def allows(self, permission, request):
+        return permission().has_permission(request, None)
 
-    def test_verified_function(self):
-        self.assertEqual(Permissions.verified(self.drf_request(self.user)), self.user)
-        with self.assertRaises(exceptions.PermissionDenied):
-            Permissions.verified(self.drf_request(self.unverified_user))
-        with self.assertRaises(exceptions.NotAuthenticated):
-            Permissions.verified(self.drf_request())
+    def test_is_user(self):
+        self.assertTrue(self.allows(IsUser, self.drf_request(self.user)))
+        self.assertTrue(self.allows(IsUser, self.drf_request(self.unverified_user)))
+        self.assertFalse(self.allows(IsUser, self.drf_request()))
+
+    def test_is_verified(self):
+        self.assertTrue(self.allows(IsVerified, self.drf_request(self.user)))
+        self.assertFalse(self.allows(IsVerified, self.drf_request(self.unverified_user)))
+        self.assertFalse(self.allows(IsVerified, self.drf_request()))
 
     def test_is_admin_function(self):
-        self.assertFalse(Permissions.is_admin(self.drf_request()))
-        self.assertFalse(Permissions.is_admin(self.drf_request(admin_code='wrong_code')))
-        self.assertTrue(Permissions.is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
+        self.assertFalse(is_admin(self.drf_request()))
+        self.assertFalse(is_admin(self.drf_request(admin_code='wrong_code')))
+        self.assertTrue(is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
 
     def test_is_admin_disabled_without_admin_code(self):
         for configured in (None, ''):
             with self.settings(APP_ADMIN_CODE=configured):
-                self.assertFalse(Permissions.is_admin(self.drf_request()))
-                self.assertFalse(Permissions.is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
-                request = self.factory.get('', HTTP_ADMINCODE='')
-                self.assertFalse(Permissions.is_admin(request))
+                self.assertFalse(is_admin(self.drf_request()))
+                self.assertFalse(is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
+                self.assertFalse(is_admin(self.factory.get('', HTTP_ADMINCODE='')))
 
-    def test_admin_function(self):
-        Permissions.admin(self.drf_request(admin_code='TEST_ADMIN_CODE'))
-        Permissions.admin(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE'))
-        with self.assertRaises(exceptions.PermissionDenied):
-            Permissions.admin(self.drf_request(self.user, admin_code='wrong_code'))
-        with self.assertRaises(exceptions.NotAuthenticated):
-            Permissions.admin(self.drf_request(admin_code='wrong_code'))
+    def test_is_admin(self):
+        self.assertTrue(self.allows(IsAdmin, self.drf_request(admin_code='TEST_ADMIN_CODE')))
+        self.assertTrue(self.allows(IsAdmin, self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')))
+        self.assertFalse(self.allows(IsAdmin, self.drf_request(self.moderator_user)))
+        self.assertFalse(self.allows(IsAdmin, self.drf_request(self.user, admin_code='wrong_code')))
 
-    def test_is_admin_or_moderator_function(self):
-        self.assertTrue(Permissions.is_admin_or_moderator(self.drf_request(self.moderator_user)))
-        self.assertFalse(Permissions.is_admin_or_moderator(self.drf_request(self.user)))
-        self.assertFalse(Permissions.is_admin_or_moderator(self.drf_request()))
-        self.assertTrue(Permissions.is_admin_or_moderator(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')))
+    def test_is_admin_or_moderator(self):
+        self.assertTrue(self.allows(IsAdminOrModerator, self.drf_request(self.moderator_user)))
+        self.assertTrue(self.allows(IsAdminOrModerator, self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')))
+        self.assertFalse(self.allows(IsAdminOrModerator, self.drf_request(self.user)))
+        self.assertFalse(self.allows(IsAdminOrModerator, self.drf_request()))
+        self.assertTrue(is_moderator(self.drf_request(self.moderator_user)))
+        self.assertFalse(is_moderator(self.drf_request()))
 
-    def test_admin_or_moderator_function(self):
-        with self.assertRaises(exceptions.PermissionDenied):
-            Permissions.admin_or_moderator(self.drf_request(self.user))
-        with self.assertRaises(exceptions.NotAuthenticated):
-            Permissions.admin_or_moderator(self.drf_request())
-        self.assertEqual(Permissions.admin_or_moderator(self.drf_request(self.moderator_user)), self.moderator_user)
-        Permissions.admin_or_moderator(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE'))
+    def test_actor_in_logs(self):
+        self.assertEqual(actor(self.drf_request(self.user)), str(self.user.pk))
+        self.assertEqual(actor(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')), 'admin')
 
-    def test_user_id_function(self):
-        self.assertEqual(Permissions.user_id(self.drf_request()), 'anon')
-        self.assertEqual(Permissions.user_id(self.drf_request(self.user)), self.user.pk)
-        self.assertEqual(Permissions.user_id(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')), 'admin')
+    def test_unauthenticated_is_401_and_unauthorized_is_403(self):
+        """Through a view: DRF answers 401 when no credentials were sent, 403 when they were not enough."""
+        recipe_url = '/recipes/'
+        response = self.client.post(recipe_url, {}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {Security.generate_token(self.unverified_user)}'}
+        response = self.client.post(recipe_url, {}, format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+@override_settings(ROOT_URLCONF='recipes.tests.test_utils')
+class TestPagination(APITestCase):
+    """recipes.pagination.PageNumberPagination through a plain list view."""
+
+    def setUp(self):
+        User.objects.bulk_create(User(email=f'user{i}@example.com', name=f'User {i}') for i in range(105))
+
+    def get(self, **params):
+        return self.client.get('/test-pagination', params)
+
+    def test_pages(self):
+        response = self.get(page_size=50, page=2)
+        self.assertEqual(response.data['count'], 105)
+        self.assertEqual(len(response.data['results']), 50)
+        self.assertIn('page=3', response.data['next'])
+        self.assertNotIn('page=', response.data['previous'])  # DRF leaves page=1 out
+        response = self.get(page_size=50, page=3)
+        self.assertEqual(len(response.data['results']), 5)
+        self.assertIsNone(response.data['next'])
+
+    def test_default_and_maximum_page_size(self):
+        self.assertEqual(len(self.get().data['results']), 20)
+        self.assertEqual(len(self.get(page_size=1000).data['results']), 100)
+
+    def test_page_past_the_end_is_not_found(self):
+        self.assertEqual(self.get(page=99).status_code, status.HTTP_404_NOT_FOUND)
 
 
 class TestSecurity(APITestCase):
@@ -532,71 +390,27 @@ class TestSecurity(APITestCase):
             self.authenticate(f'Bearer {token}')
 
 
-class TestValidation(APITestCase):
-    class DummySerializer(serializers.Serializer):
-        name = serializers.CharField(max_length=100)
-        age = serializers.IntegerField()
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
+@override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
+class TestPhotoUploads(APITestCase):
+    """DRF's ImageField opens every upload with Pillow; a file that isn't an image is a 400 on that field."""
 
-        def validate(self, data):
-            if data['name'] == 'Invalid Name':
-                raise serializers.ValidationError('Invalid Name')
-            return data
+    def tearDown(self):
+        media_utils.delete_test_media()
 
-    def setUp(self):
-        self.user = User.objects.create(email='test@abc.com', name='Test User', email_verified_at=timezone.now())
+    def register(self, photo):
+        data = {'email': 'new@example.com', 'name': 'New User', 'password': 'newuse$rpassword', 'photo': photo}
+        return self.client.post('/users/', data, format='multipart')
 
-    def test_photo_with_valid_image(self):
-        file = io.BytesIO()
-        image = Image.new('RGB', (100, 100), color='black')
-        image.save(file, format='JPEG')
-        file.seek(0)
-        photo = SimpleUploadedFile('test_image.jpg', file.read(), content_type='image/jpeg')
-        result = Validation.photo(photo)
-        self.assertEqual(result, photo)
+    def test_valid_image(self):
+        self.assertEqual(self.register(media_utils.generate_test_image()).status_code, status.HTTP_201_CREATED)
 
-    def test_photo_with_invalid_suffix(self):
-        invalid_photo = SimpleUploadedFile('invalid_image.txt', b'file_content', content_type='text/plain')
-        with self.assertRaises(serializers.ValidationError):
-            Validation.photo(invalid_photo)
-
-    def test_photo_with_valid_suffix_but_invalid_data(self):
-        invalid_photo = SimpleUploadedFile('invalid_image.png', b'not_really_an_image', content_type='image/png')
-        with self.assertRaises(serializers.ValidationError):
-            Validation.photo(invalid_photo)
-
-    def test_order_by_with_valid_data(self):
-        data = ['-name', 'calories']
-        options = ['name', 'title', 'prep_time', 'calories']
-        result = Validation.order_by(data, options)
-        self.assertEqual(result, data)
-
-    def test_order_by_with_invalid_data(self):
-        data = ['-name', 'invalid']
-        options = ['name', 'title', 'prep_time', 'calories']
-        with self.assertRaises(serializers.ValidationError):
-            Validation.order_by(data, options)
-
-    def test_serializer_with_valid_data(self):
-        data = {'name': 'Test Name', 'age': 25}
-        ser = self.DummySerializer(data=data)
-        result = Validation.serializer(ser)
-        self.assertEqual(result, ser)
-
-    def test_serializer_with_invalid_field_data(self):
-        data = {'name': '', 'age': 'invalid'}
-        ser = self.DummySerializer(data=data)
-        with self.assertRaises(serializers.ValidationError) as context:
-            Validation.serializer(ser)
-        expected_errors = {'name': ['This field may not be blank.'], 'age': ['A valid integer is required.']}
-        self.assertEqual(context.exception.detail, expected_errors)
-
-    def test_serializer_with_non_field_error(self):
-        data = {'name': 'Invalid Name', 'age': 25}
-        ser = self.DummySerializer(data=data)
-        with self.assertRaises(serializers.ValidationError) as context:
-            Validation.serializer(ser)
-        expected_errors = {'non_field_errors': ['Invalid Name']}
-        self.assertEqual(context.exception.detail, expected_errors)
+    def test_not_an_image(self):
+        for name, content in (('photo.txt', b'file_content'), ('photo.png', b'not_really_an_image')):
+            response = self.register(SimpleUploadedFile(name, content))
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, name)
+            self.assertIn('photo', response.data)
+        self.assertFalse(User.objects.exists())
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -708,14 +522,45 @@ class TestMedia(APITestCase):
         user.photo = photo
         user.save()
         user.refresh_from_db()
-        response: Response = self.client.get(f'/media{user.photo.url}')
+        response: Response = self.client.get(user.photo.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(user.photo.url.startswith('/media/'))
+        self.assertEqual(response['Content-Type'], 'image/jpeg')
         with open(user.photo.path, 'rb') as original_file:
-            self.assertEqual(response.content, original_file.read())
+            self.assertEqual(b''.join(response.streaming_content), original_file.read())
+
+    def test_api_returns_servable_urls(self):
+        response = self.client.post(
+            '/users/',
+            {
+                'email': 'new@example.com',
+                'name': 'New',
+                'password': 'newuse$rpassword',
+                'photo': media_utils.generate_test_image(),
+            },
+            format='multipart',
+        )
+        response = self.client.get(f'/users/{response.data["id"]}/')
+        self.assertTrue(response.data['photo'].startswith('http://testserver/media/user/'))
+        self.assertEqual(self.client.get(response.data['photo']).status_code, status.HTTP_200_OK)
 
     def test_path_traversal_attack(self):
-        response: Response = self.client.get('/media/../recipes/settings.py')
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        for url in ('/media/../recipes/settings.py', '/media/%2E%2E/config/settings.py', '/media//etc/passwd'):
+            response: Response = self.client.get(url)
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND, url)
+
+    def test_sibling_directory_with_same_prefix(self):
+        # The old check compared string prefixes, so test_media_evil/ passed as being inside test_media/.
+        sibling = media_utils.TEST_MEDIA_ROOT.parent / f'{media_utils.TEST_MEDIA_ROOT.name}_evil'
+        sibling.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, sibling)
+        (sibling / 'secret.txt').write_text('secret')
+        media_utils.TEST_MEDIA_ROOT.mkdir(exist_ok=True)
+        response: Response = self.client.get(f'/media/../{sibling.name}/secret.txt')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_only_get_and_head(self):
+        self.assertEqual(self.client.post('/media/user/x.jpg').status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_non_existent_file(self):
         response: Response = self.client.get('/media/user/non_existent_file.jpg')

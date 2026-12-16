@@ -3,7 +3,6 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
-import recipes.utils.validation as validation
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 
 
@@ -26,9 +25,6 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = ('id', 'photo', 'name', 'about', 'recipe_count', 'self_recipe_count', 'favoured')
 
-    def validate_photo(self, value):
-        return validation.photo(value)
-
 
 class IngredientSmallData(serializers.ModelSerializer):
     """Ingredient summary nested in recipes and the inventory."""
@@ -48,9 +44,6 @@ class IngredientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ingredient
         fields = ('id', 'photo', 'unit', 'name', 'about', 'recipe_count', 'self_recipe_count', 'self_amount')
-
-    def validate_photo(self, value):
-        return validation.photo(value)
 
 
 class InventorySerializer(serializers.ModelSerializer):

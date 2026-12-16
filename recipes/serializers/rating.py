@@ -2,7 +2,6 @@ from django.utils import timezone
 from rest_framework import serializers
 
 import recipes.serializers.user as user_serializers
-import recipes.utils.validation as validation
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 
 
@@ -58,9 +57,6 @@ class RatingSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         data['recipe'] = RecipeSummarySerializer(instance.recipe, context=self.context).data
         return data
-
-    def validate_photo(self, value):
-        return validation.photo(value)
 
     def validate(self, attrs):
         user = self.context['request'].user

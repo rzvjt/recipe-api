@@ -80,12 +80,12 @@ def _nulls_lowest(field: str):
 class NormalizedSearchFilter(SearchFilter):
     """
     DRF's SearchFilter (?search=..., every term must match one of the view's search_fields) with light
-    normalisation of the terms: lower-cased, possessive "'s" and plural "s" stripped, so "Jack's tacos"
-    finds "Jack Taco".
+    normalisation of the terms: lower-cased, possessive "'s" and plural "s" endings stripped (repeatedly, so
+    "apples's" is "apple"), so "Jack's tacos" finds "Jack Taco".
     """
 
     def get_search_terms(self, request):
-        terms = (re.sub(r"'?s$", '', term.lower()) for term in super().get_search_terms(request))
+        terms = (re.sub(r"(?:'?s)+$", '', term.lower()) for term in super().get_search_terms(request))
         return [term for term in terms if term]
 
 

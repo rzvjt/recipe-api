@@ -95,6 +95,7 @@ else:
 # File storage: local filesystem by default, S3-compatible backend when APP_USE_S3 is enabled.
 APP_USE_S3 = environ.get('APP_USE_S3', 'False').lower() == 'true'
 MEDIA_ROOT = BASE_DIR / 'media/'
+MEDIA_URL = '/media/'  # where recipes.views.media serves local files; S3 storage builds its own URLs
 if APP_USE_S3:
     _default_storage = {
         'BACKEND': 'storages.backends.s3.S3Storage',

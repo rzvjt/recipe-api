@@ -2,7 +2,6 @@ from django.contrib.auth import password_validation
 from rest_framework import serializers
 
 import recipes.utils.security as security
-import recipes.utils.validation as validation
 import recipes.utils.verification as verification
 from recipes.models.user import User, UserReport
 
@@ -50,9 +49,6 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ('photo', 'email', 'name', 'about', 'password')
 
-    def validate_photo(self, value):
-        return validation.photo(value)
-
     def validate_password(self, value):
         password_validation.validate_password(value)
         return value
@@ -70,9 +66,6 @@ class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('photo', 'name', 'about')
-
-    def validate_photo(self, value):
-        return validation.photo(value)
 
 
 class ReportSerializer(serializers.Serializer):

@@ -78,16 +78,18 @@ All runtime configuration is read from environment variables — see [`.env.exam
 config/              # Django project (settings, root URLs)
 recipes/
 ├── models/          # User, Recipe, Category, Ingredient, Rating, etc.
-├── serializers/     # DRF serializers + filter param schemas
-├── views/           # APIView classes
+├── serializers/     # DRF serializers: validation and writes
+├── views/           # DRF viewsets on a router (users, auth, categories, ingredients, inventory, recipes, ratings)
+├── permissions.py   # Permission classes: IsUser, IsVerified, IsAdmin, IsAdminOrModerator
+├── filters.py       # django-filter sets, normalised search, ordering with a time window
+├── queries.py       # Subquery annotations for counts and averages
+├── throttling.py    # Content quotas and login rate limits
+├── pagination.py    # Page-number pagination
 ├── utils/
-│   ├── security.py     # JWT + password hashing + auth backend
-│   ├── permission.py   # Role helpers (user / verified / admin / mod)
-│   ├── validation.py   # Photo verification, ordering whitelist, rate limiting
-│   ├── filtering.py    # Reusable search, order_by, paginate helpers
-│   ├── verification.py # Email + password reset code flows
-│   └── exception.py    # Custom exception → HTTP response mapping
-└── tests/           # 222 tests covering auth, CRUD, filtration, moderation
+│   ├── security.py     # JWT authentication and password hashing
+│   ├── verification.py # Verification and password-reset emails
+│   └── exception.py    # Error responses (JSON 500s, banned users)
+└── tests/
 ```
 
 

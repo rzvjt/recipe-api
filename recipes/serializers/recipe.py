@@ -6,7 +6,6 @@ from rest_framework import serializers
 import recipes.queries as queries
 import recipes.serializers.categorical as categorical_serializers
 import recipes.serializers.user as user_serializers
-import recipes.utils.validation as validation
 from recipes.models.categorical import UserIngredient
 from recipes.models.recipe import Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from recipes.models.user import User
@@ -141,9 +140,6 @@ class NumberedPartSerializer(serializers.ModelSerializer):
 
     def siblings(self, recipe: Recipe):
         return self.Meta.model.objects.filter(recipe=recipe)
-
-    def validate_photo(self, value):
-        return validation.photo(value)
 
     def validate(self, attrs):
         recipe = self.context['recipe']

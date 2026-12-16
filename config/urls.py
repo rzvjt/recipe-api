@@ -23,4 +23,4 @@ urlpatterns = [
 ]
 
 if not settings.APP_USE_S3:
-    urlpatterns += [path('media/<path:path>', MediaViews.ServeStaticView.as_view())]
+    urlpatterns += [path(f'{settings.MEDIA_URL.strip("/")}/<path:path>', MediaViews.serve)]
