@@ -110,6 +110,23 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 }
 
+# Application limits.
+APP_TOKEN_LIFETIME_DAYS = 7
+APP_EMAIL_CODE_LIFETIME_HOURS = 3
+
+APP_MAX_RECIPE_CATEGORIES = 10
+APP_MAX_RECIPE_PHOTOS = 10
+APP_MAX_RECIPE_INSTRUCTIONS = 15
+APP_MAX_RECIPE_INGREDIENTS = 20
+APP_MAX_INVENTORY_ITEMS = 50
+
+# Content rate limits: (how many, per how many hours), counted per user.
+APP_LIMIT_EMAIL_CODES = (7, 1)
+APP_LIMIT_RECIPES = (5, 24)
+APP_LIMIT_RECIPES_MODERATOR = (20, 24)
+APP_LIMIT_RATINGS = (15, 24)
+APP_LIMIT_REPORTS = (15, 24)
+
 # Logging handler is pluggable: APP_LOG_HANDLER is the dotted path to any logging.Handler
 # subclass, APP_LOG_HANDLER_OPTIONS is a JSON dict of constructor kwargs.
 

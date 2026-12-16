@@ -1,12 +1,12 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
 import recipes.utils.security as security
-from recipes.apps import Config
 from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 
@@ -169,7 +169,7 @@ class TestVerification(APITestCase):
         self.assertNotEqual(self.user.vcode_expiry, previous_vcode_expiry)
 
     def test_verification_email_limit(self):
-        limit = Config.ContentLimits.email_code
+        limit = settings.APP_LIMIT_EMAIL_CODES
         for _ in range(limit[0]):
             EmailRecord.objects.create(user=self.user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
@@ -236,7 +236,7 @@ class TestPasswordReset(APITestCase):
         self.assertNotEqual(self.user.pcode_expiry, previous_pcode_expiry)
 
     def test_password_reset_email_limit(self):
-        limit = Config.ContentLimits.email_code
+        limit = settings.APP_LIMIT_EMAIL_CODES
         for _ in range(limit[0]):
             EmailRecord.objects.create(user=self.user)
         response: Response = self.client.post('/auth/password-reset', data={'email': 'test@example.com'}, format='json')

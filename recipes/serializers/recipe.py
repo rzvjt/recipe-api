@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import (
     Avg,
     DecimalField,
@@ -18,7 +19,6 @@ import recipes.serializers.categorical as categorical_serializers
 import recipes.serializers.user as user_serializers
 import recipes.utils.permission as permission
 import recipes.utils.validation as validation
-from recipes.apps import Config
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from recipes.models.recipe import SubmitStatuses as Statuses
@@ -36,7 +36,7 @@ class RecipeSerializer(serializers.ModelSerializer):
         self.user = user
 
     def validate_categories(self, value):
-        if len(value) > Config.PerRecipeLimits.categories:
+        if len(value) > settings.APP_MAX_RECIPE_CATEGORIES:
             raise serializers.ValidationError('category limit exceeded.')
         return value
 
@@ -65,7 +65,7 @@ class RecipePhotoCreateSerializer(serializers.ModelSerializer):
     def validate(self, data):
         data = super().validate(data)
         self.photo_count = RecipePhoto.objects.filter(recipe=self.recipe).count()
-        if Config.PerRecipeLimits.photos <= self.photo_count:
+        if settings.APP_MAX_RECIPE_PHOTOS <= self.photo_count:
             raise serializers.ValidationError('photo limit exceeded.')
         return data
 
@@ -124,7 +124,7 @@ class RecipeInstructionCreateSerializer(serializers.ModelSerializer):
     def validate(self, data):
         data = super().validate(data)
         self.instruction_count = RecipeInstruction.objects.filter(recipe=self.recipe).count()
-        if Config.PerRecipeLimits.instructions <= self.instruction_count:
+        if settings.APP_MAX_RECIPE_INSTRUCTIONS <= self.instruction_count:
             raise serializers.ValidationError('instruction limit exceeded.')
         return data
 
@@ -181,7 +181,7 @@ class RecipeIngredientSerializer(serializers.ModelSerializer):
     def validate(self, data):
         data = super().validate(data)
         ingredient_count = RecipeIngredient.objects.filter(recipe=self.recipe).count()
-        if Config.PerRecipeLimits.ingredients <= ingredient_count:
+        if settings.APP_MAX_RECIPE_INGREDIENTS <= ingredient_count:
             raise serializers.ValidationError('ingredient limit exceeded.')
         return data
 

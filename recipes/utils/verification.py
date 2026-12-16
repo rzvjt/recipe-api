@@ -2,8 +2,8 @@ from datetime import timedelta
 
 import django.core.mail as mail
 import django.utils.crypto as django_crypto
+from django.conf import settings
 
-from recipes.apps import Config
 from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 
@@ -23,7 +23,7 @@ class ResetStrings:
 class Email:
     def send(user: User):
         user.vcode = django_crypto.get_random_string(length=25)
-        user.vcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
+        user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         user.save()
         EmailRecord(user=user).save()
         message = VerificationStrings.message.format(user.vcode)
@@ -38,7 +38,7 @@ class Email:
 class PasswordReset:
     def send(user: User):
         user.pcode = django_crypto.get_random_string(length=25)
-        user.pcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
+        user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         user.save()
         EmailRecord(user=user).save()
         message = ResetStrings.message.format(user.pk, user.pcode)

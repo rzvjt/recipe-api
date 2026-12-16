@@ -26,7 +26,6 @@ import recipes.utils.permission as Permissions
 import recipes.utils.security as Security
 import recipes.utils.validation as Validation
 import recipes.utils.verification as Verification
-from recipes.apps import Config
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
@@ -637,8 +636,8 @@ class TestVerification(APITestCase):
     def test_verify_valid_code(self):
         self.user.vcode = django_crypto.get_random_string(length=25)
         self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
-        self.user.pcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
+        self.user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         self.user.save()
         self.assertTrue(Verification.Email.verify(self.user, self.user.vcode))
         self.assertTrue(Verification.PasswordReset.verify(self.user, self.user.pcode))
@@ -646,8 +645,8 @@ class TestVerification(APITestCase):
     def test_verify_invalid_code(self):
         self.user.vcode = django_crypto.get_random_string(length=25)
         self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
-        self.user.pcode_expiry = utc_now() + timedelta(hours=Config.IssueFor.email_code)
+        self.user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         self.user.save()
         self.assertFalse(Verification.Email.verify(self.user, 'invalid code'))
         self.assertFalse(Verification.PasswordReset.verify(self.user, 'invalid code'))

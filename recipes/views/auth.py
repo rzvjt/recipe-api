@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from rest_framework import status
 from rest_framework.request import Request
@@ -12,7 +13,6 @@ import recipes.utils.permission as permission
 import recipes.utils.security as security
 import recipes.utils.validation as validation
 import recipes.utils.verification as verification
-from recipes.apps import Config
 from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 from recipes.utils.exception import ContentLimitException
@@ -57,7 +57,7 @@ class VerificationView(APIView):
     def post(self, request: Request):
         user: User = permission.user(request)
         user.refresh_from_db()
-        limit = Config.ContentLimits.email_code
+        limit = settings.APP_LIMIT_EMAIL_CODES
         dtm_offset = utc_now() - timedelta(hours=limit[1])
         EmailRecord.objects.filter(created_at__lte=dtm_offset).delete()
         if validation.is_limited(user, EmailRecord, limit):
@@ -86,10 +86,10 @@ class PasswordResetView(APIView):
         serializer = validation.serializer(serializer)
         user: User = serializer.validated_data['user']
         if isinstance(user, User):
-            limit = Config.ContentLimits.email_code
+            limit = settings.APP_LIMIT_EMAIL_CODES
             dtm_offset = utc_now() - timedelta(hours=limit[1])
             EmailRecord.objects.filter(created_at__lte=dtm_offset).delete()
-            if validation.is_limited(user, EmailRecord, Config.ContentLimits.email_code):
+            if validation.is_limited(user, EmailRecord, settings.APP_LIMIT_EMAIL_CODES):
                 raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
             verification.PasswordReset.send(user)
             log.info(f'Password reset email sent - user {user.pk}')

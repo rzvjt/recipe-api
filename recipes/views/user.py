@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from rest_framework import status
@@ -13,7 +14,6 @@ import recipes.utils.filtering as filtering
 import recipes.utils.permission as permission
 import recipes.utils.security as security
 import recipes.utils.validation as validation
-from recipes.apps import Config
 from recipes.models.recipe import SubmitStatuses as Statuses
 from recipes.models.user import User, UserReport
 from recipes.utils.exception import ContentLimitException
@@ -64,8 +64,8 @@ class ReportView(APIView):
     @transaction.atomic
     def post(self, request: Request, user_id: int):
         user: User = permission.user(request)
-        if validation.is_limited(user, UserReport, Config.ContentLimits.report):
-            limit = Config.ContentLimits.report
+        if validation.is_limited(user, UserReport, settings.APP_LIMIT_REPORTS):
+            limit = settings.APP_LIMIT_REPORTS
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         reported: User = get(User, pk=user_id, banned=False)
         serializer = serializers.ReportSerializer(user=user, reported=reported, data={})

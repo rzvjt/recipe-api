@@ -1,9 +1,9 @@
 from decimal import Decimal
 
+from django.conf import settings
 from rest_framework import serializers
 
 import recipes.utils.validation as validation
-from recipes.apps import Config
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.user import User
 
@@ -84,7 +84,7 @@ class IngredientInventorySerializer(serializers.ModelSerializer):
     def validate(self, data):
         data = super().validate(data)
         ingredient_count = UserIngredient.objects.filter(user=self.user).count()
-        if Config.ContentLimits.inventory_limit <= ingredient_count:
+        if settings.APP_MAX_INVENTORY_ITEMS <= ingredient_count:
             raise serializers.ValidationError('inventory limit exceeded.')
         return data
 

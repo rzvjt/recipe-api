@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.response import Response
@@ -5,7 +6,6 @@ from rest_framework.test import APITestCase
 
 import recipes.tests.media_utils as media_utils
 import recipes.utils.security as security
-from recipes.apps import Config
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User, UserReport
 
@@ -136,7 +136,7 @@ class TestReport(APITestCase):
         self.assertEqual(response.data, expected_data)
 
     def test_report_creation_limit_exceeded(self):
-        for i in range(Config.ContentLimits.report[0]):
+        for i in range(settings.APP_LIMIT_REPORTS[0]):
             new_reported_user = User.objects.create(email=f'reported_user_{i}@example.com', name=f'Reported User {i}')
             UserReport.objects.create(user=self.reporting_user, reported=new_reported_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}

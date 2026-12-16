@@ -1,5 +1,4 @@
 from decimal import Decimal
-from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework import status
@@ -363,7 +362,7 @@ class TestIngredientInventory(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(UserIngredient.objects.filter(user=self.user, ingredient=self.ingredient).exists())
 
-    @patch('recipes.apps.Config.ContentLimits.inventory_limit', 1)
+    @override_settings(APP_MAX_INVENTORY_ITEMS=1)
     def test_inventory_limit_exceeded(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(

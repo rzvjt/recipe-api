@@ -1,6 +1,7 @@
 import logging
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Count, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Q, Subquery, Value
 from django.http import Http404
@@ -15,7 +16,6 @@ import recipes.serializers.recipe as serializers
 import recipes.utils.filtering as filtering
 import recipes.utils.permission as permission
 import recipes.utils.validation as validation
-from recipes.apps import Config
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from recipes.models.recipe import SubmitStatuses as Statuses
@@ -29,11 +29,11 @@ class RecipeView(APIView):
     @transaction.atomic
     def post(self, request: Request):
         user: User = permission.verified(request)
-        if not user.moderator and validation.is_limited(user, Recipe, Config.ContentLimits.recipe):
-            limit = Config.ContentLimits.recipe
+        if not user.moderator and validation.is_limited(user, Recipe, settings.APP_LIMIT_RECIPES):
+            limit = settings.APP_LIMIT_RECIPES
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
-        elif user.moderator and validation.is_limited(user, Recipe, Config.ContentLimits.recipe_moderator):
-            limit = Config.ContentLimits.recipe_moderator
+        elif user.moderator and validation.is_limited(user, Recipe, settings.APP_LIMIT_RECIPES_MODERATOR):
+            limit = settings.APP_LIMIT_RECIPES_MODERATOR
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         serializer = serializers.RecipeSerializer(user=user, data=request.data)
         recipe: Recipe = validation.serializer(serializer).save()
@@ -298,8 +298,8 @@ class RatingView(APIView):
     @transaction.atomic
     def post(self, request: Request, id: int):
         user: User = permission.verified(request)
-        if validation.is_limited(user, Rating, Config.ContentLimits.rating):
-            limit = Config.ContentLimits.rating
+        if validation.is_limited(user, Rating, settings.APP_LIMIT_RATINGS):
+            limit = settings.APP_LIMIT_RATINGS
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         request.data['recipe'] = id
         serializer = serializers.RatingCreateSerializer(user=user, data=request.data)

@@ -1,6 +1,5 @@
 from datetime import timedelta
 from decimal import Decimal
-from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework import status
@@ -60,7 +59,7 @@ class TestRecipeCUD(APITestCase):
         self.assertEqual(new_recipe.user, self.user)
         self.assertIn(self.category1, new_recipe.categories.all())
 
-    @patch('recipes.apps.Config.PerRecipeLimits.categories', 1)
+    @override_settings(APP_MAX_RECIPE_CATEGORIES=1)
     def test_create_recipe_category_limit_exceeded(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         categories = [self.category1.pk, self.category2.pk]
@@ -79,7 +78,7 @@ class TestRecipeCUD(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'detail': {'categories': ['category limit exceeded.']}})
 
-    @patch('recipes.apps.Config.ContentLimits.recipe', (1, 24))
+    @override_settings(APP_LIMIT_RECIPES=(1, 24))
     def test_create_recipe_limit_exceeded_for_regular_user(self):
         Recipe.objects.create(
             user=self.user, name='Existing Recipe', title='Existing Recipe Title', prep_time=30, calories=200
@@ -100,7 +99,7 @@ class TestRecipeCUD(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'detail': {'limit': 1, 'hours': 24}})
 
-    @patch('recipes.apps.Config.ContentLimits.recipe_moderator', (1, 24))
+    @override_settings(APP_LIMIT_RECIPES_MODERATOR=(1, 24))
     def test_create_recipe_limit_exceeded_for_moderator(self):
         Recipe.objects.create(
             user=self.moderator, name='Existing Recipe', title='Existing Recipe Title', prep_time=30, calories=200
@@ -233,7 +232,7 @@ class TestRecipePhotoCUD(APITestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
-    @patch('recipes.apps.Config.PerRecipeLimits.photos', 2)
+    @override_settings(APP_MAX_RECIPE_PHOTOS=2)
     def test_create_recipe_photo_limit_exceeded(self):
         RecipePhoto.objects.create(recipe=self.recipe, photo=media_utils.generate_test_image(), number=1)
         RecipePhoto.objects.create(recipe=self.recipe, photo=media_utils.generate_test_image(), number=2)
@@ -354,7 +353,7 @@ class TestRecipeInstructionCUD(APITestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
-    @patch('recipes.apps.Config.PerRecipeLimits.instructions', 2)
+    @override_settings(APP_MAX_RECIPE_INSTRUCTIONS=2)
     def test_create_recipe_instruction_limit_exceeded(self):
         RecipeInstruction.objects.create(
             recipe=self.recipe, number=1, title='Instruction 01', content='This is the content of instruction 01.'
@@ -542,7 +541,7 @@ class TestRecipeIngredients(APITestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
-    @patch('recipes.apps.Config.PerRecipeLimits.ingredients', 1)
+    @override_settings(APP_MAX_RECIPE_INGREDIENTS=1)
     def test_recipe_ingredient_limit_exceeded(self):
         RecipeIngredient.objects.create(recipe=self.recipe, ingredient=self.ingredient, amount=1.0)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
@@ -1149,7 +1148,7 @@ class TestRatingCUD(APITestCase):
         self.assertEqual(rating.user, self.user)
         self.assertIsNone(rating.edited_at)
 
-    @patch('recipes.apps.Config.ContentLimits.rating', (0, 24))
+    @override_settings(APP_LIMIT_RATINGS=(0, 24))
     def test_create_rating_limit_exceeded(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
