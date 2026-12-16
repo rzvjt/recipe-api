@@ -605,6 +605,7 @@ class TestValidation(APITestCase):
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(APP_FRONTEND_URL='https://frontend.example.com/')
 class TestVerification(APITestCase):
     def setUp(self):
         self.user = User.objects.create(
@@ -625,12 +626,12 @@ class TestVerification(APITestCase):
         self.assertEqual(email_record_count, 2)
         self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(mail.outbox[0].subject, Verification.VerificationStrings.title)
-        expected_message = Verification.VerificationStrings.message.format(self.user.vcode)
-        self.assertEqual(mail.outbox[0].body, expected_message)
+        expected_url = f'https://frontend.example.com/verify-email?code={self.user.vcode}'
+        self.assertIn(expected_url, mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
-        expected_message = Verification.ResetStrings.message.format(self.user.pk, self.user.pcode)
+        expected_url = f'https://frontend.example.com/reset-password?user={self.user.pk}&code={self.user.pcode}'
         self.assertEqual(mail.outbox[1].subject, Verification.ResetStrings.title)
-        self.assertEqual(mail.outbox[1].body, expected_message)
+        self.assertIn(expected_url, mail.outbox[1].body)
         self.assertEqual(mail.outbox[1].to, [self.user.email])
 
     def test_verify_valid_code(self):

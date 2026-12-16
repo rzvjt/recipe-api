@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 import django.core.mail as mail
 import django.utils.crypto as django_crypto
@@ -8,16 +9,20 @@ from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 
 
+# Links point at pages of a separate frontend, configured by APP_FRONTEND_URL. Each page reads the
+# query parameters and calls the matching API endpoint (see ENDPOINTS.md); this project serves no pages.
+def frontend_url(path: str, **params) -> str:
+    return f'{settings.APP_FRONTEND_URL.rstrip("/")}/{path}?{urlencode(params)}'
+
+
 class VerificationStrings:
     title = 'Recipe App - Email Verification'
-    message = """Please verify your email address by clicking the following link:
-        www.fakerecipeapp.com/auth/email-verification/{}"""
+    message = 'Please verify your email address by opening the following link:\n{}'
 
 
 class ResetStrings:
     title = 'Recipe App - Password reset'
-    message = """Reset your password by clicking the following link:
-        www.fakerecipeapp.com/auth/password-reset/{}/{}"""
+    message = 'Reset your password by opening the following link:\n{}'
 
 
 class Email:
@@ -26,7 +31,7 @@ class Email:
         user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         user.save()
         EmailRecord(user=user).save()
-        message = VerificationStrings.message.format(user.vcode)
+        message = VerificationStrings.message.format(frontend_url('verify-email', code=user.vcode))
         mail.send_mail(VerificationStrings.title, message, None, [user.email])
 
     def verify(user: User, code: str):
@@ -41,7 +46,7 @@ class PasswordReset:
         user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         user.save()
         EmailRecord(user=user).save()
-        message = ResetStrings.message.format(user.pk, user.pcode)
+        message = ResetStrings.message.format(frontend_url('reset-password', user=user.pk, code=user.pcode))
         mail.send_mail(ResetStrings.title, message, None, [user.email])
 
     def verify(user: User, code: str):

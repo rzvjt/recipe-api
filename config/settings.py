@@ -110,6 +110,9 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 }
 
+# Base URL of the separate frontend that emailed links point to (verify-email, reset-password pages).
+APP_FRONTEND_URL = environ.get('APP_FRONTEND_URL', 'https://example.com')
+
 # Application limits.
 APP_TOKEN_LIFETIME_DAYS = 7
 APP_EMAIL_CODE_LIFETIME_HOURS = 3
