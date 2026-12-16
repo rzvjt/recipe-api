@@ -130,7 +130,7 @@ class UserSelfData(UserData):
         fields = UserData.Meta.fields + ('email', 'moderator', 'verified')
 
     def get_verified(self, obj: User):
-        return obj.vcode is None
+        return obj.is_verified
 
 
 class UserFilter(serializers.Serializer):

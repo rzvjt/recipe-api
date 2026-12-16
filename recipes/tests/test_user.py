@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
@@ -43,8 +44,9 @@ class TestUserCUD(APITestCase):
         self.assertEqual(new_user.name, 'New User')
         self.assertEqual(new_user.about, 'About New User')
         self.assertTrue(security.check_password(new_user, 'newuserpassword'))
-        self.assertIsNotNone(new_user.vcode)
-        self.assertIsNotNone(new_user.vcode_expiry)
+        self.assertFalse(new_user.is_verified)
+        self.assertNotEqual(new_user.verification_code_hash, '')
+        self.assertIsNotNone(new_user.verification_code_expires_at)
 
     def test_update_user(self):
         photo = media_utils.generate_test_image()
@@ -115,10 +117,16 @@ class TestModeratorChange(APITestCase):
 
 class TestReport(APITestCase):
     def setUp(self):
-        self.reporting_user = User.objects.create(email='reporting_user@example.com', name='Reporting User')
+        self.reporting_user = User.objects.create(
+            email='reporting_user@example.com', name='Reporting User', email_verified_at=timezone.now()
+        )
         self.reporting_token = security.generate_token(self.reporting_user)
-        self.reported_user = User.objects.create(email='reported_user@example.com', name='Reported User')
-        self.banned_user = User.objects.create(email='banned_user@example.com', name='Banned User', banned=True)
+        self.reported_user = User.objects.create(
+            email='reported_user@example.com', name='Reported User', email_verified_at=timezone.now()
+        )
+        self.banned_user = User.objects.create(
+            email='banned_user@example.com', name='Banned User', banned=True, email_verified_at=timezone.now()
+        )
 
     def test_successful_report(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}
@@ -138,10 +146,14 @@ class TestReport(APITestCase):
 
     def test_report_creation_limit_exceeded(self):
         for i in range(settings.APP_LIMIT_REPORTS[0]):
-            new_reported_user = User.objects.create(email=f'reported_user_{i}@example.com', name=f'Reported User {i}')
+            new_reported_user = User.objects.create(
+                email=f'reported_user_{i}@example.com', name=f'Reported User {i}', email_verified_at=timezone.now()
+            )
             UserReport.objects.create(user=self.reporting_user, reported=new_reported_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}
-        new_reported_user = User.objects.create(email='another_user@example.com', name='Another User')
+        new_reported_user = User.objects.create(
+            email='another_user@example.com', name='Another User', email_verified_at=timezone.now()
+        )
         response: Response = self.client.post(f'/user/report/{new_reported_user.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         expected_data = {'detail': {'limit': 15, 'hours': 24}}
@@ -157,13 +169,15 @@ class TestReport(APITestCase):
 class TestUserBan(APITestCase):
     def setUp(self):
         self.moderator_user = User.objects.create(
-            email='moderator_user@example.com', name='Moderator User', moderator=True
+            email='moderator_user@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
         )
         self.moderator_token = security.generate_token(self.moderator_user)
         self.another_moderator = User.objects.create(
-            email='moderator2@example.com', name='Another Moderator', moderator=True
+            email='moderator2@example.com', name='Another Moderator', moderator=True, email_verified_at=timezone.now()
         )
-        self.regular_user = User.objects.create(email='regular_user@example.com', name='Regular User')
+        self.regular_user = User.objects.create(
+            email='regular_user@example.com', name='Regular User', email_verified_at=timezone.now()
+        )
         self.recipe = Recipe.objects.create(
             user=self.regular_user, name='Recipe', title='Title', prep_time=10, calories=10
         )
@@ -215,14 +229,18 @@ class TestUserBan(APITestCase):
 class TestDismissReports(APITestCase):
     def setUp(self):
         self.moderator_user = User.objects.create(
-            email='moderator_user@example.com', name='Moderator User', moderator=True
+            email='moderator_user@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
         )
         self.moderator_token = security.generate_token(self.moderator_user)
-        self.regular_user = User.objects.create(email='regular_user@example.com', name='Regular User')
-        self.another_moderator = User.objects.create(
-            email='moderator2@example.com', name='Another Moderator', moderator=True
+        self.regular_user = User.objects.create(
+            email='regular_user@example.com', name='Regular User', email_verified_at=timezone.now()
         )
-        self.banned_user = User.objects.create(email='banned_user@example.com', name='Banned User', banned=True)
+        self.another_moderator = User.objects.create(
+            email='moderator2@example.com', name='Another Moderator', moderator=True, email_verified_at=timezone.now()
+        )
+        self.banned_user = User.objects.create(
+            email='banned_user@example.com', name='Banned User', banned=True, email_verified_at=timezone.now()
+        )
         self.report1 = UserReport.objects.create(user=self.moderator_user, reported=self.another_moderator)
         self.report2 = UserReport.objects.create(user=self.another_moderator, reported=self.regular_user)
 
@@ -273,10 +291,13 @@ class TestDismissReports(APITestCase):
 class TestUserDetail(APITestCase):
     def setUp(self):
         self.regular_user = User.objects.create(
-            email='regular_user@example.com', name='Regular User', photo=media_utils.generate_test_image()
+            email='regular_user@example.com',
+            name='Regular User',
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         self.moderator_user = User.objects.create(
-            email='moderator_user@example.com', name='Moderator User', moderator=True
+            email='moderator_user@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
         )
         self.moderator_token = security.generate_token(self.moderator_user)
         self.recipe1 = Recipe.objects.create(
@@ -341,7 +362,9 @@ class TestUserDetail(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_request_for_banned_user(self):
-        banned_user = User.objects.create(email='banned_user@example.com', name='Banned User', banned=True)
+        banned_user = User.objects.create(
+            email='banned_user@example.com', name='Banned User', banned=True, email_verified_at=timezone.now()
+        )
         response: Response = self.client.get(f'/user/detail/{banned_user.pk}', format='json')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -351,13 +374,12 @@ class TestUserDetail(APITestCase):
 class TestUserSelfDetail(APITestCase):
     def setUp(self):
         self.regular_user = User.objects.create(
-            email='regular_user@example.com',
-            name='Regular User',
-            photo=media_utils.generate_test_image(),
-            vcode='verification_code',
+            email='regular_user@example.com', name='Regular User', photo=media_utils.generate_test_image()
         )
         self.regular_user_token = security.generate_token(self.regular_user)
-        self.other_user = User.objects.create(email='other_user@example.com', name='Other User')
+        self.other_user = User.objects.create(
+            email='other_user@example.com', name='Other User', email_verified_at=timezone.now()
+        )
         self.recipe1 = Recipe.objects.create(
             user=self.regular_user,
             name='Recipe 1',
@@ -393,7 +415,7 @@ class TestUserSelfDetail(APITestCase):
         self.assertRegex(response.data['created_at'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$')
 
     def test_self_detail_verified_user(self):
-        self.regular_user.vcode = None
+        self.regular_user.email_verified_at = timezone.now()
         self.regular_user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.regular_user_token}'}
         response: Response = self.client.get('/user/self-detail', format='json', **headers)

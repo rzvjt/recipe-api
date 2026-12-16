@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
@@ -17,9 +18,13 @@ from recipes.models.user import User
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestCategoryCUD(APITestCase):
     def setUp(self):
-        self.moderator_user = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator_user = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator_user)
-        self.regular_user = User.objects.create(email='user@example.com', name='Regular User')
+        self.regular_user = User.objects.create(
+            email='user@example.com', name='Regular User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.regular_user)
 
     def tearDown(self):
@@ -138,7 +143,7 @@ class TestCategoryCUD(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestCategoryFavour(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
         self.category = Category.objects.create(name='Category', photo=media_utils.generate_test_image())
 
@@ -170,7 +175,7 @@ class TestCategoryFavour(APITestCase):
     def test_favour_category_unauthorized(self):
         response: Response = self.client.post(f'/category/change-favourite/{self.category.pk}', format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User', vcode='NotNone')
+        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User')
         unverified_token = security.generate_token(unverified_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {unverified_token}'}
         response: Response = self.client.post(
@@ -184,9 +189,13 @@ class TestCategoryFavour(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientCUD(APITestCase):
     def setUp(self):
-        self.moderator_user = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator_user = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator_user)
-        self.regular_user = User.objects.create(email='user@example.com', name='Regular User')
+        self.regular_user = User.objects.create(
+            email='user@example.com', name='Regular User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.regular_user)
 
     def tearDown(self):
@@ -308,7 +317,7 @@ class TestIngredientCUD(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientInventory(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
         self.ingredient = Ingredient.objects.create(
             name='Ingredient', unit='kg', photo=media_utils.generate_test_image()
@@ -382,7 +391,7 @@ class TestIngredientInventory(APITestCase):
             f'/ingredient/inventory/{self.ingredient.pk}', data={'amount': 2.5}, format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User', vcode='NotNone')
+        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User')
         unverified_token = security.generate_token(unverified_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {unverified_token}'}
         response: Response = self.client.post(

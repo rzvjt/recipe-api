@@ -12,6 +12,9 @@ class Category(models.Model):
     name = models.CharField(max_length=75, unique=True, validators=[MinLengthValidator(2)])
     about = models.CharField(max_length=200, null=True, blank=True)
 
+    def __str__(self):
+        return self.name
+
 
 class IngredientUnits(models.TextChoices):
     GRAM = 'g', 'Gram'
@@ -31,6 +34,9 @@ class Ingredient(models.Model):
     unit = models.CharField(max_length=10, choices=IngredientUnits.choices)
     about = models.CharField(max_length=200, null=True, blank=True)
 
+    def __str__(self):
+        return f'{self.name} ({self.unit})'
+
 
 class UserIngredient(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='useringredient')
@@ -39,3 +45,6 @@ class UserIngredient(models.Model):
 
     class Meta:
         unique_together = ('user', 'ingredient')
+
+    def __str__(self):
+        return f'{self.user_id}: {self.amount} x {self.ingredient_id}'

@@ -19,13 +19,19 @@ from recipes.tests.helpers import api_datetime
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestUserFilter(APITestCase):
     def setUp(self):
-        self.regular_user = User.objects.create(email='regular_user@example.com', name='Regular User')
+        self.regular_user = User.objects.create(
+            email='regular_user@example.com', name='Regular User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.regular_user)
 
         """ User 1: Alice, reports: 0, recipes: 4 (1 new), ratings: 4,
             avg_rating: 4.25, photo: yes, moderator: no """
         self.alice = User.objects.create(
-            email='alice@example.com', name='Alice', moderator=False, photo=media_utils.generate_test_image()
+            email='alice@example.com',
+            name='Alice',
+            moderator=False,
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         recipe1 = Recipe.objects.create(
             user=self.alice,
@@ -69,7 +75,9 @@ class TestUserFilter(APITestCase):
 
         """ User 2: Bob, reports: 0, recipes: 2 (1 new), ratings: 2,
             avg_rating: 3.5, photo: no, moderator: yes """
-        self.bob = User.objects.create(email='bob@example.com', name='Bob', moderator=True)
+        self.bob = User.objects.create(
+            email='bob@example.com', name='Bob', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.bob)
         recipe1 = Recipe.objects.create(
             user=self.bob,
@@ -94,7 +102,11 @@ class TestUserFilter(APITestCase):
         """ User 3: Charlie, reports: 0, recipes: 3 (2 new), ratings: 3,
             avg_rating: 2.67, photo: yes, moderator: no """
         self.charlie = User.objects.create(
-            email='charlie@example.com', name='Charlie', moderator=False, photo=media_utils.generate_test_image()
+            email='charlie@example.com',
+            name='Charlie',
+            moderator=False,
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         recipe1 = Recipe.objects.create(
             user=self.charlie,
@@ -127,14 +139,20 @@ class TestUserFilter(APITestCase):
 
         """ User 4: Diana, reports: 2, recipes: 0, ratings: 0,
             avg_rating: 0.0, photo: no, moderator: yes """
-        self.diana = User.objects.create(email='diana@example.com', name='Diana', moderator=True)
+        self.diana = User.objects.create(
+            email='diana@example.com', name='Diana', moderator=True, email_verified_at=timezone.now()
+        )
         UserReport.objects.create(user=self.alice, reported=self.diana)
         UserReport.objects.create(user=self.charlie, reported=self.diana)
 
         """ User 5: Eve, reports: 0, recipes: 4 (1 new), ratings: 4,
             avg_rating: 4.25, photo: yes, moderator: no """
         self.eve = User.objects.create(
-            email='eve@example.com', name='Eve', moderator=False, photo=media_utils.generate_test_image()
+            email='eve@example.com',
+            name='Eve',
+            moderator=False,
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         recipe1 = Recipe.objects.create(
             user=self.eve,
@@ -178,7 +196,9 @@ class TestUserFilter(APITestCase):
 
         """ User 6: Frank, reports: 0, recipes: 2 (1 new), ratings: 2,
             avg_rating: 2.0, photo: no, moderator: no """
-        self.frank = User.objects.create(email='frank@example.com', name='Frank', moderator=False)
+        self.frank = User.objects.create(
+            email='frank@example.com', name='Frank', moderator=False, email_verified_at=timezone.now()
+        )
         recipe1 = Recipe.objects.create(
             user=self.frank,
             name="Frank's Pizza",
@@ -202,7 +222,11 @@ class TestUserFilter(APITestCase):
         """ User 7: Grace, reports: 0, recipes: 2 (2 new), ratings: 2,
             avg_rating: 5.0, photo: yes, moderator: yes """
         self.grace = User.objects.create(
-            email='grace@example.com', name='Grace', moderator=True, photo=media_utils.generate_test_image()
+            email='grace@example.com',
+            name='Grace',
+            moderator=True,
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         recipe1 = Recipe.objects.create(
             user=self.grace,
@@ -226,7 +250,11 @@ class TestUserFilter(APITestCase):
         """ User 8: Henry, banned: yes, recipes: 1 (0 new), ratings: 1,
             avg_rating: 4.0, photo: yes, moderator: no, BANNED """
         self.henry = User.objects.create(
-            email='henry@example.com', name='Henry', banned=True, photo=media_utils.generate_test_image()
+            email='henry@example.com',
+            name='Henry',
+            banned=True,
+            photo=media_utils.generate_test_image(),
+            email_verified_at=timezone.now(),
         )
         recipe1 = Recipe.objects.create(
             user=self.henry,
@@ -241,12 +269,16 @@ class TestUserFilter(APITestCase):
 
         """ User 9: Isabel, reports: 1, recipes: 0, ratings: 0,
             avg_rating: 0.0, photo: no, moderator: no """
-        self.isabel = User.objects.create(email='isabel@example.com', name='Isabel', moderator=False)
+        self.isabel = User.objects.create(
+            email='isabel@example.com', name='Isabel', moderator=False, email_verified_at=timezone.now()
+        )
         UserReport.objects.create(user=self.grace, reported=self.isabel)
 
         """ User 10: Jack, reports: 0, recipes: 3 (2 new), ratings: 3,
             avg_rating: 4.33, photo: no, moderator: yes """
-        self.jack = User.objects.create(email='jack@example.com', name='Jack', moderator=True)
+        self.jack = User.objects.create(
+            email='jack@example.com', name='Jack', moderator=True, email_verified_at=timezone.now()
+        )
         recipe1 = Recipe.objects.create(
             user=self.jack,
             name="Jack's Tacos",
@@ -349,9 +381,13 @@ class TestUserFilter(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestCategoryFilter(APITestCase):
     def setUp(self):
-        self.test_user = User.objects.create(email='testuser@example.com', name='Test User')
+        self.test_user = User.objects.create(
+            email='testuser@example.com', name='Test User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.test_user)
-        self.other_user = User.objects.create(email='testuser2@example.com', name='Test User2')
+        self.other_user = User.objects.create(
+            email='testuser2@example.com', name='Test User2', email_verified_at=timezone.now()
+        )
 
         """ Category 1: Main Appetizers, favoured: yes, recipes: 2 (2 new) (1 (1 new) by test user)"""
         self.appetizers = Category.objects.create(
@@ -522,9 +558,13 @@ class TestCategoryFilter(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientFilter(APITestCase):
     def setUp(self):
-        self.test_user = User.objects.create(email='testuser@example.com', name='Test User')
+        self.test_user = User.objects.create(
+            email='testuser@example.com', name='Test User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.test_user)
-        self.other_user = User.objects.create(email='testuser2@example.com', name='Test User2')
+        self.other_user = User.objects.create(
+            email='testuser2@example.com', name='Test User2', email_verified_at=timezone.now()
+        )
         self.recipe1 = Recipe.objects.create(
             user=self.test_user,
             name='Tomato Soup',
@@ -648,11 +688,11 @@ class TestIngredientFilter(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRatingFilter(APITestCase):
     def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='User One')
+        self.user1 = User.objects.create(email='user1@example.com', name='User One', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user1)
-        self.user2 = User.objects.create(email='user2@example.com', name='User Two')
-        self.user3 = User.objects.create(email='user3@example.com', name='User Three')
-        self.user4 = User.objects.create(email='user4@example.com', name='User Four')
+        self.user2 = User.objects.create(email='user2@example.com', name='User Two', email_verified_at=timezone.now())
+        self.user3 = User.objects.create(email='user3@example.com', name='User Three', email_verified_at=timezone.now())
+        self.user4 = User.objects.create(email='user4@example.com', name='User Four', email_verified_at=timezone.now())
         self.recipe1 = Recipe.objects.create(
             user=self.user1,
             name='Pancakes',
@@ -831,9 +871,13 @@ class TestRatingFilter(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeFilter(APITestCase):
     def setUp(self):
-        self.test_user = User.objects.create(email='test_user@example.com', name='Test User')
+        self.test_user = User.objects.create(
+            email='test_user@example.com', name='Test User', email_verified_at=timezone.now()
+        )
         self.user_token = security.generate_token(self.test_user)
-        self.moderator_user = User.objects.create(email='moderator@example.com', name='Moderator User', moderator=True)
+        self.moderator_user = User.objects.create(
+            email='moderator@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator_user)
         """ 6 Categories """
         self.category1 = Category.objects.create(name='Category 1', photo=media_utils.generate_test_image())
@@ -872,9 +916,9 @@ class TestRecipeFilter(APITestCase):
         UserIngredient.objects.create(user=self.test_user, ingredient=self.ingredient4, amount=175)
         UserIngredient.objects.create(user=self.test_user, ingredient=self.ingredient5, amount=250)
         """ 3 Extra users """
-        self.user1 = User.objects.create(email='user1@example.com', name='User 1')
-        self.user2 = User.objects.create(email='user2@example.com', name='User 2')
-        self.user3 = User.objects.create(email='user3@example.com', name='User 3')
+        self.user1 = User.objects.create(email='user1@example.com', name='User 1', email_verified_at=timezone.now())
+        self.user2 = User.objects.create(email='user2@example.com', name='User 2', email_verified_at=timezone.now())
+        self.user3 = User.objects.create(email='user3@example.com', name='User 3', email_verified_at=timezone.now())
 
         """ Recipe 1 (Great) by test_user: 2 ratings (1 new) 4.5 (4.0 new),
             3 categories (1, 2, 3), 2 ingredients (1, 4), favoured, photo (2), 6 servings """

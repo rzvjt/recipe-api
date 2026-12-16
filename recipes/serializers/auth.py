@@ -54,6 +54,8 @@ class UpdateSerializer(serializers.ModelSerializer):
         if 'new_password' in validated_data:
             password = validated_data.pop('new_password')
             security.set_password(instance, password)
+        if 'email' in validated_data:
+            instance.email_verified_at = None
         instance = super().update(instance, validated_data)
         if 'email' in validated_data:
             verification.Email.send(instance)
@@ -66,7 +68,7 @@ class SendVerificationSerializer(serializers.Serializer):
         self.user = user
 
     def validate(self, data):
-        if self.user.vcode is None:
+        if self.user.is_verified:
             raise serializers.ValidationError('email already verified.')
         return data
 
@@ -78,9 +80,9 @@ class CompleteVerificationSerializer(serializers.Serializer):
         self.code = code
 
     def validate(self, data):
-        if self.user.vcode is None:
+        if self.user.is_verified:
             raise serializers.ValidationError('email already verified.')
-        if not verification.Email.verify(self.user, self.code):
+        if not self.user.check_code('verification', self.code):
             raise serializers.ValidationError('invalid email verification code.')
         return data
 
@@ -105,7 +107,7 @@ class CheckPasswordResetSerializer(serializers.Serializer):
             data['user'] = User.objects.get(pk=self.user_id, banned=False)
         except User.DoesNotExist:
             raise serializers.ValidationError('invalid password reset code.') from None
-        if not verification.PasswordReset.verify(data['user'], self.code):
+        if not data['user'].check_code('reset', self.code):
             raise serializers.ValidationError('invalid password reset code.')
 
     def validate(self, data):

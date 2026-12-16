@@ -1,10 +1,7 @@
-from datetime import timedelta
 from urllib.parse import urlencode
 
 import django.core.mail as mail
-import django.utils.crypto as django_crypto
 from django.conf import settings
-from django.utils import timezone
 
 from recipes.models.user import EmailRecord, User
 
@@ -27,29 +24,17 @@ class ResetStrings:
 
 class Email:
     def send(user: User):
-        user.vcode = django_crypto.get_random_string(length=25)
-        user.vcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        code = user.issue_code('verification')
         user.save()
         EmailRecord(user=user).save()
-        message = VerificationStrings.message.format(frontend_url('verify-email', code=user.vcode))
+        message = VerificationStrings.message.format(frontend_url('verify-email', code=code))
         mail.send_mail(VerificationStrings.title, message, None, [user.email])
-
-    def verify(user: User, code: str):
-        if user.vcode != code or user.vcode_expiry <= timezone.now():
-            return False
-        return True
 
 
 class PasswordReset:
     def send(user: User):
-        user.pcode = django_crypto.get_random_string(length=25)
-        user.pcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        code = user.issue_code('reset')
         user.save()
         EmailRecord(user=user).save()
-        message = ResetStrings.message.format(frontend_url('reset-password', user=user.pk, code=user.pcode))
+        message = ResetStrings.message.format(frontend_url('reset-password', user=user.pk, code=code))
         mail.send_mail(ResetStrings.title, message, None, [user.email])
-
-    def verify(user: User, code: str):
-        if user.pcode != code or user.pcode_expiry <= timezone.now():
-            return False
-        return True

@@ -32,11 +32,17 @@ class Recipe(Timestamped):
             models.Index(fields=['user', '-created_at']),
         ]
 
+    def __str__(self):
+        return self.name
+
 
 class RecipePhoto(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='recipephoto')
     photo = models.ImageField(upload_to='recipe/')
     number = models.IntegerField(default=1, validators=[MinValueValidator(1)])
+
+    def __str__(self):
+        return f'Recipe {self.recipe_id} photo {self.number}'
 
 
 class RecipeInstruction(models.Model):
@@ -46,6 +52,9 @@ class RecipeInstruction(models.Model):
     title = models.CharField(max_length=100, validators=[MinLengthValidator(5)])
     content = models.CharField(max_length=2000, validators=[MinLengthValidator(25)])
 
+    def __str__(self):
+        return f'Recipe {self.recipe_id} step {self.number}: {self.title}'
+
 
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='recipeingredient')
@@ -54,6 +63,9 @@ class RecipeIngredient(models.Model):
 
     class Meta:
         unique_together = ('recipe', 'ingredient')
+
+    def __str__(self):
+        return f'Recipe {self.recipe_id}: {self.amount} x {self.ingredient_id}'
 
 
 class Rating(EditTimestamped):
@@ -70,3 +82,6 @@ class Rating(EditTimestamped):
             models.Index(fields=['recipe', '-created_at']),
             models.Index(fields=['user', '-created_at']),
         ]
+
+    def __str__(self):
+        return f'{self.stars}* by {self.user_id} on recipe {self.recipe_id}'

@@ -73,7 +73,8 @@ class VerificationView(APIView):
         user.refresh_from_db()
         serializer = serializers.CompleteVerificationSerializer(user=user, code=code, data={})
         validation.serializer(serializer)
-        user.vcode = user.vcode_expiry = None
+        user.email_verified_at = timezone.now()
+        user.clear_code('verification')
         user.save()
         log.info(f'Email verified - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
@@ -105,7 +106,11 @@ class PasswordResetView(APIView):
         serializer = serializers.CompletePasswordResetSerializer(data=request.data, user_id=user_id, code=code)
         serializer = validation.serializer(serializer)
         user: User = serializer.validated_data['user']
-        user.pcode = user.pcode_expiry = user.vcode = user.vcode_expiry = None
+        # The reset link proves the user controls the inbox, so it also verifies the email.
+        user.clear_code('reset')
+        user.clear_code('verification')
+        if not user.is_verified:
+            user.email_verified_at = timezone.now()
         security.set_password(user, serializer.validated_data['password'])
         user.details_iteration += 1
         user.save()

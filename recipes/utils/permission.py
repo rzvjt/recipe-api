@@ -17,7 +17,7 @@ def user(request: Request):
 
 def verified(request: Request):
     user = request.user
-    if not isinstance(user, User) or user.vcode is not None:
+    if not isinstance(user, User) or not user.is_verified:
         raise PermissionDenied()
     return user
 

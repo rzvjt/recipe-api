@@ -1,9 +1,10 @@
 import io
 import logging
+import re
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import django.core.mail as mail
-import django.utils.crypto as django_crypto
 import jwt
 from django.conf import settings
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
@@ -105,8 +106,8 @@ class TestExceptionHandler(APITestCase):
 
 class TestSearchFunction(APITestCase):
     def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='John Doe')
-        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith')
+        self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
+        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
         self.recipe1 = Recipe.objects.create(
             title='Spaghetti Bolognese',
             name='Pasta with Meat Sauce',
@@ -186,10 +187,10 @@ class TestSearchFunction(APITestCase):
 
 class TestOrderByFunction(APITestCase):
     def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='John Doe')
-        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith')
-        self.user3 = User.objects.create(email='user3@example.com', name='John Smith')
-        self.user4 = User.objects.create(email='user4@example.com', name='Jane Doe')
+        self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
+        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
+        self.user3 = User.objects.create(email='user3@example.com', name='John Smith', email_verified_at=timezone.now())
+        self.user4 = User.objects.create(email='user4@example.com', name='Jane Doe', email_verified_at=timezone.now())
         self.recipe1 = Recipe.objects.create(
             title='Spaghetti Bolognese',
             name='Pasta with Meat Sauce',
@@ -289,8 +290,8 @@ class TestOrderByFunction(APITestCase):
 
 class TestPaginateFunction(APITestCase):
     def setUp(self):
-        self.user1 = User.objects.create(email='user1@example.com', name='John Doe')
-        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith')
+        self.user1 = User.objects.create(email='user1@example.com', name='John Doe', email_verified_at=timezone.now())
+        self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith', email_verified_at=timezone.now())
         self.recipe1 = Recipe.objects.create(
             title='Spaghetti Bolognese',
             name='Pasta with Meat Sauce',
@@ -371,10 +372,14 @@ class TestPermissions(APITestCase):
         self.factory = APIRequestFactory()
         self.admin_code = 'correct_admin_code'
         self.unverified_user = User.objects.create(
-            email='unverified@example.com', name='Unverified User', vcode='1234', moderator=False
+            email='unverified@example.com', name='Unverified User', moderator=False
         )
-        self.user = User.objects.create(email='verified@example.com', name='Verified User', vcode=None, moderator=False)
-        self.moderator_user = User.objects.create(email='moderator@example.com', name='Moderator User', moderator=True)
+        self.user = User.objects.create(
+            email='verified@example.com', name='Verified User', moderator=False, email_verified_at=timezone.now()
+        )
+        self.moderator_user = User.objects.create(
+            email='moderator@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
+        )
 
     def test_user_function(self):
         request = self.factory.get('')
@@ -475,6 +480,7 @@ class TestSecurity(APITestCase):
             name='Test User',
             password_hash=PBKDF2PasswordHasher().encode('password123', salt),
             details_iteration=1,
+            email_verified_at=timezone.now(),
         )
 
     def test_generate_token(self):
@@ -540,7 +546,7 @@ class TestValidation(APITestCase):
             return data
 
     def setUp(self):
-        self.user = User.objects.create(email='test@abc.com', name='Test User')
+        self.user = User.objects.create(email='test@abc.com', name='Test User', email_verified_at=timezone.now())
 
     def test_photo_with_valid_image(self):
         file = io.BytesIO()
@@ -628,58 +634,66 @@ class TestValidation(APITestCase):
 @override_settings(APP_FRONTEND_URL='https://frontend.example.com/')
 class TestVerification(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(
-            email='test@example.com', name='Test User', vcode=None, vcode_expiry=None, pcode=None, pcode_expiry=None
-        )
+        self.user = User.objects.create(email='test@example.com', name='Test User', email_verified_at=timezone.now())
+
+    def emailed_code(self, index: int) -> str:
+        return parse_qs(urlparse(re.search(r'https://\S+', mail.outbox[index].body).group()).query)['code'][0]
 
     def test_verify_send(self):
         Verification.Email.send(self.user)
         Verification.PasswordReset.send(self.user)
         self.user.refresh_from_db()
-        self.assertIsNotNone(self.user.vcode)
-        self.assertIsNotNone(self.user.vcode_expiry)
-        self.assertGreater(self.user.vcode_expiry, timezone.now())
-        self.assertIsNotNone(self.user.pcode)
-        self.assertIsNotNone(self.user.pcode_expiry)
-        self.assertGreater(self.user.pcode_expiry, timezone.now())
+        self.assertGreater(self.user.verification_code_expires_at, timezone.now())
+        self.assertGreater(self.user.reset_code_expires_at, timezone.now())
         email_record_count = EmailRecord.objects.filter(user=self.user).count()
         self.assertEqual(email_record_count, 2)
         self.assertEqual(len(mail.outbox), 2)
+        verification_code, reset_code = self.emailed_code(0), self.emailed_code(1)
         self.assertEqual(mail.outbox[0].subject, Verification.VerificationStrings.title)
-        expected_url = f'https://frontend.example.com/verify-email?code={self.user.vcode}'
+        expected_url = f'https://frontend.example.com/verify-email?code={verification_code}'
         self.assertIn(expected_url, mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
-        expected_url = f'https://frontend.example.com/reset-password?user={self.user.pk}&code={self.user.pcode}'
+        expected_url = f'https://frontend.example.com/reset-password?user={self.user.pk}&code={reset_code}'
         self.assertEqual(mail.outbox[1].subject, Verification.ResetStrings.title)
         self.assertIn(expected_url, mail.outbox[1].body)
         self.assertEqual(mail.outbox[1].to, [self.user.email])
+        # Only hashes are stored, and the emailed codes match them.
+        self.assertNotIn(verification_code, self.user.verification_code_hash)
+        self.assertNotIn(reset_code, self.user.reset_code_hash)
+        self.assertTrue(self.user.check_code('verification', verification_code))
+        self.assertTrue(self.user.check_code('reset', reset_code))
 
     def test_verify_valid_code(self):
-        self.user.vcode = django_crypto.get_random_string(length=25)
-        self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
-        self.user.pcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        verification_code = self.user.issue_code('verification')
+        reset_code = self.user.issue_code('reset')
         self.user.save()
-        self.assertTrue(Verification.Email.verify(self.user, self.user.vcode))
-        self.assertTrue(Verification.PasswordReset.verify(self.user, self.user.pcode))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_code('verification', verification_code))
+        self.assertTrue(self.user.check_code('reset', reset_code))
 
     def test_verify_invalid_code(self):
-        self.user.vcode = django_crypto.get_random_string(length=25)
-        self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
-        self.user.pcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        verification_code = self.user.issue_code('verification')
+        self.user.issue_code('reset')
         self.user.save()
-        self.assertFalse(Verification.Email.verify(self.user, 'invalid code'))
-        self.assertFalse(Verification.PasswordReset.verify(self.user, 'invalid code'))
+        self.assertFalse(self.user.check_code('verification', 'invalid code'))
+        self.assertFalse(self.user.check_code('reset', 'invalid code'))
+        # A code of one kind is not valid as the other kind.
+        self.assertFalse(self.user.check_code('reset', verification_code))
 
     def test_verify_expired_code(self):
-        self.user.vcode = django_crypto.get_random_string(length=25)
-        self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = timezone.now() - timedelta(hours=1)
-        self.user.pcode_expiry = timezone.now() - timedelta(hours=1)
+        verification_code = self.user.issue_code('verification')
+        reset_code = self.user.issue_code('reset')
+        self.user.verification_code_expires_at = timezone.now() - timedelta(hours=1)
+        self.user.reset_code_expires_at = timezone.now() - timedelta(hours=1)
         self.user.save()
-        self.assertFalse(Verification.Email.verify(self.user, self.user.vcode))
-        self.assertFalse(Verification.Email.verify(self.user, self.user.pcode))
+        self.assertFalse(self.user.check_code('verification', verification_code))
+        self.assertFalse(self.user.check_code('reset', reset_code))
+
+    def test_cleared_code_is_invalid(self):
+        verification_code = self.user.issue_code('verification')
+        self.user.clear_code('verification')
+        self.assertFalse(self.user.check_code('verification', verification_code))
+        self.assertFalse(self.user.check_code('verification', ''))
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)

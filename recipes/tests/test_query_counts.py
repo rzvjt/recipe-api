@@ -2,6 +2,7 @@ from unittest import expectedFailure
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -21,12 +22,14 @@ class TestListQueryCounts(APITestCase):
     """
 
     def setUp(self):
-        self.viewer = User.objects.create(email='viewer@example.com', name='Viewer')
+        self.viewer = User.objects.create(email='viewer@example.com', name='Viewer', email_verified_at=timezone.now())
         self.headers = {'HTTP_AUTHORIZATION': f'Bearer {security.generate_token(self.viewer)}'}
 
     def create_rows(self, start: int, stop: int):
         for i in range(start, stop):
-            author = User.objects.create(email=f'author{i}@example.com', name=f'Author {i}')
+            author = User.objects.create(
+                email=f'author{i}@example.com', name=f'Author {i}', email_verified_at=timezone.now()
+            )
             recipe = Recipe.objects.create(
                 user=author,
                 name=f'Recipe {i}',

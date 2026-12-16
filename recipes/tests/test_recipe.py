@@ -26,9 +26,11 @@ from recipes.tests.helpers import api_datetime
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeCUD(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
         self.category1 = Category.objects.create(name='Category 1', photo=media_utils.generate_test_image())
         self.category2 = Category.objects.create(name='Category 2', photo=media_utils.generate_test_image())
@@ -177,7 +179,7 @@ class TestRecipeCUD(APITestCase):
         self.assertTrue(Recipe.objects.filter(pk=recipe.pk).exists())
 
     def test_create_recipe_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
@@ -200,9 +202,11 @@ class TestRecipeCUD(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipePhotoCUD(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
@@ -286,7 +290,7 @@ class TestRecipePhotoCUD(APITestCase):
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
     def test_create_recipe_photo_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
@@ -318,9 +322,11 @@ class TestRecipePhotoCUD(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeInstructionCUD(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
@@ -424,7 +430,7 @@ class TestRecipeInstructionCUD(APITestCase):
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
     def test_create_recipe_instruction_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
@@ -462,9 +468,11 @@ class TestRecipeInstructionCUD(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeIngredients(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
@@ -557,7 +565,7 @@ class TestRecipeIngredients(APITestCase):
         self.assertFalse(RecipeIngredient.objects.filter(recipe=self.recipe, ingredient=self.ingredient2).exists())
 
     def test_add_ingredient_to_recipe_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
@@ -590,9 +598,11 @@ class TestRecipeIngredients(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeSubmission(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
         self.category = Category.objects.create(name='Test Category', photo=media_utils.generate_test_image())
         self.recipe = Recipe.objects.create(
@@ -711,7 +721,7 @@ class TestRecipeSubmission(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
@@ -725,9 +735,11 @@ class TestRecipeSubmission(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeAcceptOrDenyDecision(APITestCase):
     def setUp(self):
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
             title='Test Recipe Title',
@@ -799,7 +811,7 @@ class TestRecipeAcceptOrDenyDecision(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestCookRecipe(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
         self.ingredient1 = Ingredient.objects.create(
             name='Ingredient 1', unit='kg', photo=media_utils.generate_test_image()
@@ -886,7 +898,7 @@ class TestCookRecipe(APITestCase):
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient4).amount, Decimal('1.0'))
 
     def test_cook_recipe_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(f'/recipe/cook/{self.recipe.pk}', format='json', **headers)
@@ -897,7 +909,7 @@ class TestCookRecipe(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeFavour(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
@@ -936,7 +948,7 @@ class TestRecipeFavour(APITestCase):
     def test_favour_recipe_unauthorized(self):
         response: Response = self.client.post(f'/recipe/change-favourite/{self.recipe.pk}', format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User', vcode='NotNone')
+        unverified_user = User.objects.create(email='unverified@example.com', name='Unverified User')
         unverified_token = security.generate_token(unverified_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {unverified_token}'}
         response: Response = self.client.post(f'/recipe/change-favourite/{self.recipe.pk}', format='json', **headers)
@@ -948,11 +960,15 @@ class TestRecipeFavour(APITestCase):
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeDetail(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.moderator = User.objects.create(email='moderator@example.com', name='Moderator', moderator=True)
+        self.moderator = User.objects.create(
+            email='moderator@example.com', name='Moderator', moderator=True, email_verified_at=timezone.now()
+        )
         self.moderator_token = security.generate_token(self.moderator)
-        self.other_user = User.objects.create(email='other_user@example.com', name='Other User')
+        self.other_user = User.objects.create(
+            email='other_user@example.com', name='Other User', email_verified_at=timezone.now()
+        )
         self.other_user_token = security.generate_token(self.other_user)
         self.category1 = Category.objects.create(name='Category1', photo=media_utils.generate_test_image())
         self.category2 = Category.objects.create(name='Category2', photo=media_utils.generate_test_image())
@@ -1120,9 +1136,11 @@ class TestRecipeDetail(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRatingCUD(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
-        self.other_user = User.objects.create(email='other_user@example.com', name='Other User')
+        self.other_user = User.objects.create(
+            email='other_user@example.com', name='Other User', email_verified_at=timezone.now()
+        )
         self.other_user_token = security.generate_token(self.other_user)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
@@ -1188,7 +1206,7 @@ class TestRatingCUD(APITestCase):
         self.assertFalse(Rating.objects.filter(pk=rating.pk).exists())
 
     def test_create_rating_unauthorized(self):
-        self.user.vcode = 'NotNone'
+        self.user.email_verified_at = None
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
@@ -1221,7 +1239,7 @@ class TestRatingCUD(APITestCase):
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRatingLike(APITestCase):
     def setUp(self):
-        self.user = User.objects.create(email='user@example.com', name='Regular User')
+        self.user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
         self.user_token = security.generate_token(self.user)
         self.recipe = Recipe.objects.create(
             name='Test Recipe',
