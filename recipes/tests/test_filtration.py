@@ -326,7 +326,7 @@ class TestUserFilter(APITestCase):
             'id': self.grace.pk,
             'name': 'Grace',
             'photo': api_url(self.grace.photo.url),
-            'about': None,
+            'about': '',
             'created_at': api_datetime(self.grace.created_at),
             'rating_count': 2,
             'recipe_count': 2,

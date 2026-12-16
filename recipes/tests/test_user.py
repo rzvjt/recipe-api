@@ -485,3 +485,9 @@ class TestModeratorFilter(APITestCase):
         # Anyone else gets the filter ignored.
         response = self.client.get('/users/', {'moderator': 'false'})
         self.assertEqual(response.data['count'], 2)
+
+
+class TestEmptyText(APITestCase):
+    def test_missing_about_is_an_empty_string(self):
+        user = User.objects.create(email='user@example.com', name='User')
+        self.assertEqual(self.client.get(f'/users/{user.pk}/').data['about'], '')

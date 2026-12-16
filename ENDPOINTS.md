@@ -1,7 +1,8 @@
 ## Users - /users/
 
 Errors use DRF's shape: `{"detail": "..."}` or `{"field": ["..."]}`. Lists are paginated:
-`{"count": 42, "next": "<url>|null", "previous": "<url>|null", "results": [...]}`.
+`{"count": 42, "next": "<url>|null", "previous": "<url>|null", "results": [...]}`. Optional text fields (`about`,
+`content`) are `""` when empty. `photo` fields are absolute URLs; with local storage they are served under `/media/`.
 
 | Method & path | Roles | Body | Response |
 | --- | --- | --- | --- |
@@ -137,7 +138,7 @@ Photos and instructions are numbered from 1 in display order. Adding or moving o
 numbers past the end are clamped, and leaving `number` out appends.
 
 **Recipe row**: `id`, `photo` (the first photo or null), `user` `{id, photo, name, created_at}`, `name`, `title`,
-`prep_time`, `calories` (per serving), `created_at`, `submit_status`, `deny_message` (owner only, else null),
+`prep_time`, `calories` (per serving), `created_at`, `submit_status`, `deny_message` (owner only; null when there is none),
 `rating_count`, `avg_rating` (null without ratings), `favoured` (null when anonymous).
 
 **Recipe detail**: the row plus `cookable_portions` (how many servings your inventory covers; null when anonymous or

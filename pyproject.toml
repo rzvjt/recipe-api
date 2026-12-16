@@ -11,10 +11,6 @@ extend-exclude = ["recipes/migrations"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "DJ"]
-ignore = [
-    # Nullable text fields change API output (null vs ""); switched with the serializer rewrites in phase 4.
-    "DJ001", # null=True on CharField
-]
 
 [tool.ruff.format]
 quote-style = "single"

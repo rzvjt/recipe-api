@@ -23,6 +23,8 @@ def generate_token(user: User, issue_for_days: int | None = None):
 
 
 def check_password(user: User, password: str):
+    if not user.password_hash:
+        return False  # an account without a password (none set yet) can't be logged into
     return PBKDF2PasswordHasher().verify(password, user.password_hash)
 
 

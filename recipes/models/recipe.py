@@ -19,7 +19,7 @@ class Recipe(Timestamped):
     favoured_by = models.ManyToManyField(User, related_name='fav_recipes')
     categories = models.ManyToManyField(Category, related_name='recipes')
     submit_status = models.CharField(max_length=20, choices=SubmitStatuses.choices, default=SubmitStatuses.UNSUBMITTED)
-    deny_message = models.CharField(max_length=300, blank=True, null=True)
+    deny_message = models.CharField(max_length=300, blank=True, default='')
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='recipe')
     name = models.CharField(max_length=75, validators=[MinLengthValidator(2)])
     title = models.CharField(max_length=200, validators=[MinLengthValidator(10)])
@@ -38,7 +38,7 @@ class Recipe(Timestamped):
     def mark_edited(self):
         """Any change to the content takes the recipe back to a draft that has to be submitted again."""
         self.submit_status = SubmitStatuses.UNSUBMITTED
-        self.deny_message = None
+        self.deny_message = ''
         self.save(update_fields=['submit_status', 'deny_message'])
 
 
@@ -80,7 +80,7 @@ class Rating(EditTimestamped):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='rating')
     photo = models.ImageField(upload_to='rating/', null=True, blank=True)
     stars = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(5)])
-    content = models.CharField(max_length=500, null=True, blank=True, validators=[MinLengthValidator(10)])
+    content = models.CharField(max_length=500, blank=True, default='', validators=[MinLengthValidator(10)])
 
     class Meta:
         unique_together = ('user', 'recipe')

@@ -447,3 +447,13 @@ class TestAuthEdgeCases(APITestCase):
         with self.settings(APP_FRONTEND_URL='https://frontend.test'):
             self.client.post('/auth/password-reset/', data={'email': 'test@example.com'}, format='json')
         self.assertIn(f'https://frontend.test/reset-password?user={self.user.pk}&code=', mail.outbox[0].body)
+
+
+class TestAccountWithoutPassword(APITestCase):
+    def test_login_is_refused_not_an_error(self):
+        User.objects.create(email='nopassword@example.com', name='No Password')
+        response = self.client.post(
+            '/auth/login/', {'email': 'nopassword@example.com', 'password': 'anything'}, format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data, {'non_field_errors': ['invalid email or password.']})

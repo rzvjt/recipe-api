@@ -11,7 +11,7 @@ from recipes.models.timestamp import Timestamped
 
 
 class UserAuthentication(models.Model):
-    password_hash = models.CharField(max_length=150, null=True, blank=True)
+    password_hash = models.CharField(max_length=150, blank=True, default='')
     details_iteration = models.IntegerField(default=1)
     banned = models.BooleanField(default=False)
     moderator = models.BooleanField(default=False)
@@ -62,7 +62,7 @@ class User(UserAuthentication, Timestamped):
     photo = models.ImageField(upload_to='user/', null=True, blank=True)
     email = models.EmailField(unique=True)
     name = models.CharField(max_length=75, validators=[MinLengthValidator(3)])
-    about = models.CharField(max_length=500, null=True, blank=True)
+    about = models.CharField(max_length=500, blank=True, default='')
 
     def __str__(self):
         return self.email

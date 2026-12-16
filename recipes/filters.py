@@ -245,4 +245,4 @@ class RatingFilterSet(_PersonalFilterSet):
         """true: ratings with text or a photo; false: all of them."""
         if not value:
             return queryset
-        return queryset.filter(Q(content__isnull=False) & ~Q(content='') | Q(photo__isnull=False) & ~Q(photo=''))
+        return queryset.filter(~Q(content='') | Q(photo__isnull=False) & ~Q(photo=''))

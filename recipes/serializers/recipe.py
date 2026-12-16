@@ -73,7 +73,8 @@ class RecipeListSerializer(serializers.ModelSerializer):
 
     def get_deny_message(self, obj: Recipe):
         user = _requesting_user(self)
-        return obj.deny_message if user and obj.user_id == user.pk else None
+        # null when there is none or it isn't yours to see
+        return (obj.deny_message or None) if user and obj.user_id == user.pk else None
 
 
 class RecipePhotoData(serializers.ModelSerializer):

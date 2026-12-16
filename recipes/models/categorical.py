@@ -10,7 +10,7 @@ class Category(models.Model):
     favoured_by = models.ManyToManyField(User, related_name='fav_categories')
     photo = models.ImageField(upload_to='category/')
     name = models.CharField(max_length=75, unique=True, validators=[MinLengthValidator(2)])
-    about = models.CharField(max_length=200, null=True, blank=True)
+    about = models.CharField(max_length=200, blank=True, default='')
 
     def __str__(self):
         return self.name
@@ -32,7 +32,7 @@ class Ingredient(models.Model):
     photo = models.ImageField(upload_to='ingredient/')
     name = models.CharField(max_length=75, unique=True, validators=[MinLengthValidator(2)])
     unit = models.CharField(max_length=10, choices=IngredientUnits.choices)
-    about = models.CharField(max_length=200, null=True, blank=True)
+    about = models.CharField(max_length=200, blank=True, default='')
 
     def __str__(self):
         return f'{self.name} ({self.unit})'
