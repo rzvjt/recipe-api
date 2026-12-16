@@ -652,7 +652,7 @@ class TestVerification(APITestCase):
         self.assertFalse(Verification.Email.verify(self.user, self.user.pcode))
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestMedia(APITestCase):
     def tearDown(self):

@@ -22,7 +22,7 @@ from recipes.models.timestamp import utc_now
 from recipes.models.user import User
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeCUD(APITestCase):
     def setUp(self):
@@ -196,7 +196,7 @@ class TestRecipeCUD(APITestCase):
         self.assertFalse(Recipe.objects.filter(name='New Recipe').exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipePhotoCUD(APITestCase):
     def setUp(self):
@@ -314,7 +314,7 @@ class TestRecipePhotoCUD(APITestCase):
         self.assertTrue(RecipePhoto.objects.filter(pk=photo.pk).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeInstructionCUD(APITestCase):
     def setUp(self):
@@ -458,7 +458,7 @@ class TestRecipeInstructionCUD(APITestCase):
         self.assertTrue(RecipeInstruction.objects.filter(pk=instruction.pk).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeIngredients(APITestCase):
     def setUp(self):
@@ -586,7 +586,7 @@ class TestRecipeIngredients(APITestCase):
         self.assertTrue(RecipeIngredient.objects.filter(recipe=self.recipe, ingredient=self.ingredient).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeSubmission(APITestCase):
     def setUp(self):
@@ -720,7 +720,7 @@ class TestRecipeSubmission(APITestCase):
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeAcceptOrDenyDecision(APITestCase):
@@ -795,7 +795,7 @@ class TestRecipeAcceptOrDenyDecision(APITestCase):
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.ACCEPTED)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestCookRecipe(APITestCase):
     def setUp(self):
@@ -893,7 +893,7 @@ class TestCookRecipe(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRecipeFavour(APITestCase):
     def setUp(self):
@@ -943,7 +943,7 @@ class TestRecipeFavour(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeDetail(APITestCase):
@@ -1116,7 +1116,7 @@ class TestRecipeDetail(APITestCase):
         self.assertIsNone(response.data['cookable_portions'])
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRatingCUD(APITestCase):
     def setUp(self):
@@ -1217,7 +1217,7 @@ class TestRatingCUD(APITestCase):
         self.assertTrue(Rating.objects.filter(pk=rating.pk).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestRatingLike(APITestCase):
     def setUp(self):

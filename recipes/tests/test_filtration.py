@@ -13,7 +13,7 @@ from recipes.models.timestamp import utc_now
 from recipes.models.user import User, UserReport
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestUserFilter(APITestCase):
@@ -343,7 +343,7 @@ class TestUserFilter(APITestCase):
         self.assertEqual(response.data['results'][0]['report_count'], 2)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestCategoryFilter(APITestCase):
@@ -516,7 +516,7 @@ class TestCategoryFilter(APITestCase):
         self.assertEqual(response.data['results'][2]['id'], self.salads.pk)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientFilter(APITestCase):
@@ -642,7 +642,7 @@ class TestIngredientFilter(APITestCase):
         self.assertEqual(response.data['results'][0]['id'], self.tomato.pk)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRatingFilter(APITestCase):
@@ -825,7 +825,7 @@ class TestRatingFilter(APITestCase):
         self.assertIn('recipe', response.data['results'][0])
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestRecipeFilter(APITestCase):

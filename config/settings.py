@@ -77,17 +77,26 @@ else:
     }
 
 # File storage: local filesystem by default, S3-compatible backend when APP_USE_S3 is enabled.
-if environ.get('APP_USE_S3', 'False').lower() == 'true':
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3.S3Storage'
-    AWS_ACCESS_KEY_ID = environ.get('AWS_ACCESS_KEY_ID')
-    AWS_SECRET_ACCESS_KEY = environ.get('AWS_SECRET_ACCESS_KEY')
-    AWS_STORAGE_BUCKET_NAME = environ.get('AWS_STORAGE_BUCKET_NAME')
-    AWS_S3_ENDPOINT_URL = environ.get('AWS_S3_ENDPOINT_URL') or None
-    AWS_S3_REGION_NAME = environ.get('AWS_S3_REGION_NAME', 'us-east-1')
-    AWS_S3_FILE_OVERWRITE = False
+APP_USE_S3 = environ.get('APP_USE_S3', 'False').lower() == 'true'
+MEDIA_ROOT = BASE_DIR / 'media/'
+if APP_USE_S3:
+    _default_storage = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': environ.get('AWS_ACCESS_KEY_ID'),
+            'secret_key': environ.get('AWS_SECRET_ACCESS_KEY'),
+            'bucket_name': environ.get('AWS_STORAGE_BUCKET_NAME'),
+            'endpoint_url': environ.get('AWS_S3_ENDPOINT_URL') or None,
+            'region_name': environ.get('AWS_S3_REGION_NAME', 'us-east-1'),
+            'file_overwrite': False,
+        },
+    }
 else:
-    DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
-    MEDIA_ROOT = BASE_DIR / 'media/'
+    _default_storage = {'BACKEND': 'django.core.files.storage.FileSystemStorage'}
+STORAGES = {
+    'default': _default_storage,
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 
 # Logging handler is pluggable: APP_LOG_HANDLER is the dotted path to any logging.Handler
 # subclass, APP_LOG_HANDLER_OPTIONS is a JSON dict of constructor kwargs.

@@ -13,7 +13,7 @@ from recipes.models.recipe import Recipe, RecipeIngredient, SubmitStatuses
 from recipes.models.user import User
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestCategoryCUD(APITestCase):
@@ -135,7 +135,7 @@ class TestCategoryCUD(APITestCase):
         self.assertTrue(Recipe.objects.filter(pk=recipe.pk).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestCategoryFavour(APITestCase):
     def setUp(self):
@@ -180,7 +180,7 @@ class TestCategoryFavour(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientCUD(APITestCase):
@@ -304,7 +304,7 @@ class TestIngredientCUD(APITestCase):
         self.assertTrue(Recipe.objects.filter(pk=recipe.pk).exists())
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
 class TestIngredientInventory(APITestCase):

@@ -10,7 +10,7 @@ from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User, UserReport
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class TestUserCUD(APITestCase):
@@ -267,7 +267,7 @@ class TestDismissReports(APITestCase):
 
 
 @override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestUserDetail(APITestCase):
     def setUp(self):
@@ -345,7 +345,7 @@ class TestUserDetail(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
-@override_settings(DEFAULT_FILE_STORAGE=media_utils.TEST_DEFAULT_FILE_STORAGE)
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
 @override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
 class TestUserSelfDetail(APITestCase):
     def setUp(self):

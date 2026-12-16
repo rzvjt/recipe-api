@@ -6,7 +6,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
 TEST_MEDIA_ROOT = Path(__file__).resolve().parent.parent.parent / 'test_media/'
-TEST_DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+TEST_STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 
 
 def generate_test_image(color: tuple = (0, 0, 0)):

@@ -48,5 +48,5 @@ urlpatterns = [
     path('rating/filter/paged', RecipeViews.RatingFilterView.as_view()),
 ]
 
-if settings.DEFAULT_FILE_STORAGE == 'django.core.files.storage.FileSystemStorage':
+if not settings.APP_USE_S3:
     urlpatterns += [path('media/<path:path>', MediaViews.ServeStaticView.as_view())]
