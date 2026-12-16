@@ -40,6 +40,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      APP_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else
       DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://recipe_api:recipe_api@localhost:5432/recipe_api' || '' }}
     steps:
       - uses: actions/checkout@v5
