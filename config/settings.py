@@ -43,7 +43,8 @@ REST_FRAMEWORK = {
         'rest_framework.parsers.JSONParser',
         'rest_framework.parsers.MultiPartParser',
     ],
-    'DEFAULT_AUTHENTICATION_CLASSES': ['recipes.utils.security.Authentication'],
+    'DEFAULT_AUTHENTICATION_CLASSES': ['recipes.utils.security.JWTAuthentication'],
+    'UNAUTHENTICATED_USER': 'recipes.utils.security.AnonymousUser',
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
     ],

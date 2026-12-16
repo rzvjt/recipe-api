@@ -33,6 +33,29 @@ class TestToken(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertNotIn('token', response.data)
 
+    def test_missing_token(self):
+        response: Response = self.client.post('/auth/token', format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response['WWW-Authenticate'], 'Bearer')
+
+    def test_invalid_token_on_public_endpoint(self):
+        # Public endpoints serve anonymous requests, but a token that is sent must be valid.
+        response: Response = self.client.get('/category/filter/paged', format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        headers = {'HTTP_AUTHORIZATION': 'Bearer invalidtoken'}
+        response: Response = self.client.get('/category/filter/paged', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_token_revoked_by_password_change(self):
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.old_token}'}
+        response: Response = self.client.put(
+            '/auth/update', data={'password': 'testpassword', 'new_password': 'new$assword9'}, format='json', **headers
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response: Response = self.client.post('/auth/token', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.data['detail'], 'Token has been revoked.')
+
 
 class TestLogin(APITestCase):
     def setUp(self):
@@ -52,7 +75,7 @@ class TestLogin(APITestCase):
             '/auth/login', data={'email': 'wrongemail@example.com', 'password': 'testpassword'}, format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid email or password.']}}
+        expected_data = {'non_field_errors': ['invalid email or password.']}
         self.assertEqual(response.data, expected_data)
 
     def test_login_invalid_password(self):
@@ -60,7 +83,7 @@ class TestLogin(APITestCase):
             '/auth/login', data={'email': 'test@example.com', 'password': 'wrongpassword'}, format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid email or password.']}}
+        expected_data = {'non_field_errors': ['invalid email or password.']}
         self.assertEqual(response.data, expected_data)
 
 
@@ -133,7 +156,7 @@ class TestUpdate(APITestCase):
         previous_di = self.user.details_iteration
         previous_email = self.user.email
         self.user.refresh_from_db()
-        expected_data = {'detail': {'password': ['invalid password.']}}
+        expected_data = {'password': ['invalid password.']}
         self.assertEqual(response.data, expected_data)
         self.assertEqual(self.user.email, previous_email)
         self.assertEqual(self.user.details_iteration, previous_di)
@@ -146,7 +169,7 @@ class TestUpdate(APITestCase):
         previous_di = self.user.details_iteration
         self.user.refresh_from_db()
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['nothing to change.']}}
+        expected_data = {'non_field_errors': ['nothing to change.']}
         self.assertEqual(response.data, expected_data)
         self.assertEqual(self.user.details_iteration, previous_di)
 
@@ -202,7 +225,7 @@ class TestVerification(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
         response: Response = self.client.put(f'/auth/email-verification/{invalid_code}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid email verification code.']}}
+        expected_data = {'non_field_errors': ['invalid email verification code.']}
         self.assertEqual(response.data, expected_data)
         self.user.refresh_from_db()
         self.assertNotEqual(self.user.verification_code_hash, '')
@@ -216,7 +239,7 @@ class TestVerification(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
         response: Response = self.client.put(f'/auth/email-verification/{verification_code}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['email already verified.']}}
+        expected_data = {'non_field_errors': ['email already verified.']}
         self.assertEqual(response.data, expected_data)
 
 
@@ -261,7 +284,7 @@ class TestPasswordReset(APITestCase):
         invalid_code = 'invalid_code'
         response: Response = self.client.get(f'/auth/password-reset/{self.user.pk}/{invalid_code}', format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid password reset code.']}}
+        expected_data = {'non_field_errors': ['invalid password reset code.']}
         self.assertEqual(response.data, expected_data)
 
     def test_complete_password_reset(self):
@@ -299,7 +322,7 @@ class TestPasswordReset(APITestCase):
             f'/auth/password-reset/{self.user.pk}/{invalid_code}', data={'password': new_password}, format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid password reset code.']}}
+        expected_data = {'non_field_errors': ['invalid password reset code.']}
         self.assertEqual(response.data, expected_data)
         self.user.refresh_from_db()
         self.assertEqual(self.user.password_hash, previous_password_hash)
@@ -314,7 +337,7 @@ class TestPasswordReset(APITestCase):
             f'/auth/password-reset/{invalid_user_id}/{verification_code}', format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'non_field_errors': ['invalid password reset code.']}}
+        expected_data = {'non_field_errors': ['invalid password reset code.']}
         self.assertEqual(response.data, expected_data)
         response: Response = self.client.put(
             f'/auth/password-reset/{invalid_user_id}/{verification_code}',

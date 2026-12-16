@@ -129,10 +129,12 @@ Datetimes are ISO 8601 in UTC with a `Z` suffix (e.g. `2023-07-11T14:30:00.12345
 
 ## Error responses
 
+Errors use Django REST Framework's standard format.
+
 | Status | Cause | Body |
 | --- | --- | --- |
-| 400 | Validation error | `{"detail": {"field_name": ["message", ...], ...}}` |
+| 400 | Validation error | `{"field_name": ["message", ...], "non_field_errors": [...]}` |
 | 400 | Content rate limit exceeded | `{"detail": {"limit": 10, "hours": 1}}` |
-| 401 | Missing/insufficient permissions | `{}` |
-| 403 | User is banned | `{"detail": "You have been banned."}` |
-| 404 | Resource not found or not accessible to caller | `{}` |
+| 401 | No token where one is required, or an invalid, expired or revoked token | `{"detail": "..."}` |
+| 403 | Authenticated but not allowed (e.g. unverified email, not a moderator), or banned | `{"detail": "..."}` |
+| 404 | Resource not found or not accessible to caller | `{"detail": "..."}` |

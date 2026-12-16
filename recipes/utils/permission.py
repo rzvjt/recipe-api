@@ -1,55 +1,48 @@
-import secrets
+"""
+Transitional helpers for the APIViews: each runs a permission class from recipes.permissions and raises
+DRF's NotAuthenticated (401) or PermissionDenied (403) like a view's permission_classes would. They go away
+when the views become viewsets that declare permission_classes.
+"""
 
-from django.conf import settings
-from django.core.exceptions import PermissionDenied
-from django.http import HttpRequest
+from rest_framework import exceptions
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
-from recipes.models.user import User
+from recipes.permissions import IsAdmin, IsAdminOrModerator, IsUser, IsVerified, is_moderator
+from recipes.permissions import is_admin as is_admin
+
+
+def _require(request: Request, permission: type[BasePermission]):
+    checker = permission()
+    if not checker.has_permission(request, None):
+        if request.authenticators and not request.successful_authenticator:
+            raise exceptions.NotAuthenticated()
+        raise exceptions.PermissionDenied(checker.message)
+    return request.user
 
 
 def user(request: Request):
-    user = request.user
-    if not isinstance(user, User):
-        raise PermissionDenied()
-    return user
+    return _require(request, IsUser)
 
 
 def verified(request: Request):
-    user = request.user
-    if not isinstance(user, User) or not user.is_verified:
-        raise PermissionDenied()
-    return user
-
-
-def is_admin(request: HttpRequest):
-    expected = settings.APP_ADMIN_CODE
-    code = request.META.get('HTTP_ADMINCODE')
-    if not expected or not code:
-        return False
-    return secrets.compare_digest(code.encode(), expected.encode())
+    return _require(request, IsVerified)
 
 
 def admin(request: Request):
-    if not is_admin(request):
-        raise PermissionDenied()
-    return request.user
-
-
-def is_admin_or_moderator(request: Request):
-    user = request.user
-    return is_admin(request) or (isinstance(user, User) and user.moderator)
+    return _require(request, IsAdmin)
 
 
 def admin_or_moderator(request: Request):
-    if not is_admin_or_moderator(request):
-        raise PermissionDenied()
-    return request.user
+    return _require(request, IsAdminOrModerator)
+
+
+def is_admin_or_moderator(request: Request):
+    return is_admin(request) or is_moderator(request)
 
 
 def user_id(request: Request):
+    """Identifies the actor in log lines."""
     if is_admin(request):
         return 'admin'
-    if not isinstance(request.user, User):
-        return 'anon'
-    return request.user.pk
+    return request.user.pk if request.user.is_authenticated else 'anon'

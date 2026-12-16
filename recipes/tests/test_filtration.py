@@ -338,7 +338,7 @@ class TestUserFilter(APITestCase):
         params = {'order_by': ['-report_count'], 'page': 1, 'page_size': 2}
         response: Response = self.client.get('/user/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'order_by': ['invalid ordering parameters.']})
+        self.assertEqual(response.data, {'order_by': ['invalid ordering parameters.']})
 
     def test_admin_filter(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
@@ -1091,7 +1091,7 @@ class TestRecipeFilter(APITestCase):
         params = {'submit_status': SubmitStatuses.DENIED, 'page': 1, 'page_size': 5}
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'submit_status': ['invalid submit_status value.']})
+        self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params['user'] = self.test_user.pk
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -1101,12 +1101,12 @@ class TestRecipeFilter(APITestCase):
         headers = {}
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'submit_status': ['invalid submit_status value.']})
+        self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params['user'] = self.user3.pk
         params['submit_status'] = SubmitStatuses.SUBMITTED
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'submit_status': ['invalid submit_status value.']})
+        self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params.pop('user')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
@@ -1116,7 +1116,7 @@ class TestRecipeFilter(APITestCase):
         params['submit_status'] = SubmitStatuses.DENIED
         response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'submit_status': ['invalid submit_status value.']})
+        self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
 
     def test_categories(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}

@@ -16,7 +16,9 @@ from django.test import override_settings
 from django.urls import path
 from django.utils import timezone
 from PIL import Image
-from rest_framework import serializers, status
+from rest_framework import exceptions, serializers, status
+from rest_framework.authentication import BaseAuthentication
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, APITestCase
 from rest_framework.views import APIView
@@ -30,14 +32,26 @@ import recipes.utils.validation as Validation
 import recipes.utils.verification as Verification
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import EmailRecord, User
-from recipes.utils.exception import VerificationException
+
+
+class ForcedAuthentication(BaseAuthentication):
+    """Authenticates every request as the given user; None means anonymous."""
+
+    def __init__(self, user):
+        self.user = user
+
+    def authenticate(self, request):
+        return (self.user, None) if self.user else None
+
+    def authenticate_header(self, request):
+        return 'Bearer'
 
 
 class ExceptionView(APIView):
     def get(self, _, exception_type):
         match exception_type:
-            case 'verification-error':
-                raise Exceptions.VerificationException(
+            case 'validation-error':
+                raise serializers.ValidationError(
                     {
                         'name': ['has to be longer than 3 characters.'],
                         'non_field_errors': ['invalid email or password.'],
@@ -45,10 +59,14 @@ class ExceptionView(APIView):
                 )
             case 'content-limit-error':
                 raise Exceptions.ContentLimitException({'limit': 10, 'hours': 1})
+            case 'not-authenticated':
+                raise exceptions.NotAuthenticated()
             case 'permission-denied':
+                raise exceptions.PermissionDenied()
+            case 'django-permission-denied':
                 raise PermissionDenied()
             case 'banned':
-                raise Exceptions.BannedException()
+                raise Exceptions.Banned()
             case 'not-found':
                 raise Http404()
             case _:
@@ -70,11 +88,11 @@ class TestExceptionHandler(APITestCase):
     def tearDown(self):
         self.log.setLevel(self.original_log_level)
 
-    def test_verification_exception(self):
-        response: Response = self.client.get('/test/exceptions/verification-error')
+    def test_validation_error(self):
+        response: Response = self.client.get('/test/exceptions/validation-error')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(
-            response.data['detail'],
+            response.data,
             {'name': ['has to be longer than 3 characters.'], 'non_field_errors': ['invalid email or password.']},
         )
 
@@ -83,10 +101,16 @@ class TestExceptionHandler(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['detail'], {'limit': 10, 'hours': 1})
 
-    def test_permission_denied_exception(self):
-        response: Response = self.client.get('/test/exceptions/permission-denied')
+    def test_not_authenticated(self):
+        response: Response = self.client.get('/test/exceptions/not-authenticated')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(response.data, {})
+        self.assertEqual(response['WWW-Authenticate'], 'Bearer')
+
+    def test_permission_denied(self):
+        for kind in ('permission-denied', 'django-permission-denied'):
+            response: Response = self.client.get(f'/test/exceptions/{kind}')
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertIn('detail', response.data)
 
     def test_banned_exception(self):
         response: Response = self.client.get('/test/exceptions/banned')
@@ -96,12 +120,12 @@ class TestExceptionHandler(APITestCase):
     def test_http_404_exception(self):
         response: Response = self.client.get('/test/exceptions/not-found')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(response.data, {})
+        self.assertIn('detail', response.data)
 
     def test_internal_server_error(self):
         response: Response = self.client.get('/test/exceptions/internal-server-error')
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
-        self.assertEqual(response.data, {})
+        self.assertEqual(response.data, {'detail': 'Internal server error.'})
 
 
 class TestSearchFunction(APITestCase):
@@ -381,94 +405,63 @@ class TestPermissions(APITestCase):
             email='moderator@example.com', name='Moderator User', moderator=True, email_verified_at=timezone.now()
         )
 
+    def drf_request(self, user=None, admin_code=None):
+        """A DRF request authenticated as user (or anonymous), optionally carrying an admin code."""
+        extra = {'HTTP_ADMINCODE': admin_code} if admin_code else {}
+        return Request(self.factory.get('', **extra), authenticators=[ForcedAuthentication(user)])
+
     def test_user_function(self):
-        request = self.factory.get('')
-        request.user = self.user
-        result = Permissions.user(request)
-        self.assertEqual(result, self.user)
-        request.user = None
-        with self.assertRaises(PermissionDenied):
-            Permissions.user(request)
+        self.assertEqual(Permissions.user(self.drf_request(self.user)), self.user)
+        self.assertEqual(Permissions.user(self.drf_request(self.unverified_user)), self.unverified_user)
+        with self.assertRaises(exceptions.NotAuthenticated):
+            Permissions.user(self.drf_request())
 
     def test_verified_function(self):
-        request = self.factory.get('')
-        request.user = self.user
-        result = Permissions.verified(request)
-        self.assertEqual(result, self.user)
-        request.user = self.unverified_user
-        with self.assertRaises(PermissionDenied):
-            Permissions.verified(request)
+        self.assertEqual(Permissions.verified(self.drf_request(self.user)), self.user)
+        with self.assertRaises(exceptions.PermissionDenied):
+            Permissions.verified(self.drf_request(self.unverified_user))
+        with self.assertRaises(exceptions.NotAuthenticated):
+            Permissions.verified(self.drf_request())
 
     def test_is_admin_function(self):
-        request = self.factory.get('')
-        result = Permissions.is_admin(request)
-        self.assertFalse(result)
-        request.META['HTTP_ADMINCODE'] = 'wrong_code'
-        result = Permissions.is_admin(request)
-        self.assertFalse(result)
-        request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
-        result = Permissions.is_admin(request)
-        self.assertTrue(result)
+        self.assertFalse(Permissions.is_admin(self.drf_request()))
+        self.assertFalse(Permissions.is_admin(self.drf_request(admin_code='wrong_code')))
+        self.assertTrue(Permissions.is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
 
     def test_is_admin_disabled_without_admin_code(self):
         for configured in (None, ''):
             with self.settings(APP_ADMIN_CODE=configured):
-                request = self.factory.get('')
-                self.assertFalse(Permissions.is_admin(request))
-                request.META['HTTP_ADMINCODE'] = ''
-                self.assertFalse(Permissions.is_admin(request))
-                request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
+                self.assertFalse(Permissions.is_admin(self.drf_request()))
+                self.assertFalse(Permissions.is_admin(self.drf_request(admin_code='TEST_ADMIN_CODE')))
+                request = self.factory.get('', HTTP_ADMINCODE='')
                 self.assertFalse(Permissions.is_admin(request))
 
     def test_admin_function(self):
-        request = self.factory.get('')
-        request.user = User()
-        request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
-        result = Permissions.admin(request)
-        self.assertEqual(result, request.user)
-        request.META['HTTP_ADMINCODE'] = 'wrong_code'
-        with self.assertRaises(PermissionDenied):
-            Permissions.admin(request)
-        request.META.pop('HTTP_ADMINCODE')
-        with self.assertRaises(PermissionDenied):
-            Permissions.admin(request)
+        Permissions.admin(self.drf_request(admin_code='TEST_ADMIN_CODE'))
+        Permissions.admin(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE'))
+        with self.assertRaises(exceptions.PermissionDenied):
+            Permissions.admin(self.drf_request(self.user, admin_code='wrong_code'))
+        with self.assertRaises(exceptions.NotAuthenticated):
+            Permissions.admin(self.drf_request(admin_code='wrong_code'))
 
     def test_is_admin_or_moderator_function(self):
-        request = self.factory.get('')
-        request.user = self.moderator_user
-        result = Permissions.is_admin_or_moderator(request)
-        self.assertTrue(result)
-        request = self.factory.get('')
-        request.user = self.user
-        result = Permissions.is_admin_or_moderator(request)
-        self.assertFalse(result)
-        request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
-        result = Permissions.is_admin_or_moderator(request)
-        self.assertTrue(result)
+        self.assertTrue(Permissions.is_admin_or_moderator(self.drf_request(self.moderator_user)))
+        self.assertFalse(Permissions.is_admin_or_moderator(self.drf_request(self.user)))
+        self.assertFalse(Permissions.is_admin_or_moderator(self.drf_request()))
+        self.assertTrue(Permissions.is_admin_or_moderator(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')))
 
     def test_admin_or_moderator_function(self):
-        request = self.factory.get('')
-        request.user = self.user
-        with self.assertRaises(PermissionDenied):
-            Permissions.admin_or_moderator(request)
-        request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
-        result = Permissions.admin_or_moderator(request)
-        self.assertEqual(result, self.user)
-        request.user = self.moderator_user
-        result = Permissions.admin_or_moderator(request)
-        self.assertEqual(result, self.moderator_user)
+        with self.assertRaises(exceptions.PermissionDenied):
+            Permissions.admin_or_moderator(self.drf_request(self.user))
+        with self.assertRaises(exceptions.NotAuthenticated):
+            Permissions.admin_or_moderator(self.drf_request())
+        self.assertEqual(Permissions.admin_or_moderator(self.drf_request(self.moderator_user)), self.moderator_user)
+        Permissions.admin_or_moderator(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE'))
 
     def test_user_id_function(self):
-        request = self.factory.get('')
-        request.user = None
-        result = Permissions.user_id(request)
-        self.assertEqual(result, 'anon')
-        request.user = self.user
-        result = Permissions.user_id(request)
-        self.assertEqual(result, self.user.pk)
-        request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
-        result = Permissions.user_id(request)
-        self.assertEqual(result, 'admin')
+        self.assertEqual(Permissions.user_id(self.drf_request()), 'anon')
+        self.assertEqual(Permissions.user_id(self.drf_request(self.user)), self.user.pk)
+        self.assertEqual(Permissions.user_id(self.drf_request(self.user, admin_code='TEST_ADMIN_CODE')), 'admin')
 
 
 class TestSecurity(APITestCase):
@@ -500,29 +493,41 @@ class TestSecurity(APITestCase):
         self.assertTrue(Security.check_password(self.user, 'newpassword'))
         self.assertFalse(Security.check_password(self.user, 'password123'))
 
+    def authenticate(self, header=None):
+        extra = {'HTTP_AUTHORIZATION': header} if header else {}
+        return Security.JWTAuthentication().authenticate(self.factory.get('', **extra))
+
     def test_authenticate_valid_token(self):
         token = Security.generate_token(self.user, issue_for_days=7)
-        request = self.factory.get('', HTTP_AUTHORIZATION=f'Bearer {token}')
-        user, _ = Security.Authentication().authenticate(request)
+        user, payload = self.authenticate(f'Bearer {token}')
         self.assertEqual(user, self.user)
+        self.assertEqual(payload['id'], self.user.pk)
+
+    def test_authenticate_missing_or_other_scheme(self):
+        self.assertIsNone(self.authenticate())
+        self.assertIsNone(self.authenticate('Basic dXNlcjpwYXNz'))
 
     def test_authenticate_invalid_token(self):
-        request = self.factory.get('', HTTP_AUTHORIZATION='Bearer invalidtoken')
-        user, _ = Security.Authentication().authenticate(request)
-        self.assertIsNone(user)
+        with self.assertRaises(exceptions.AuthenticationFailed):
+            self.authenticate('Bearer invalidtoken')
 
-    def test_authenticate_missing_token(self):
-        request = self.factory.get('')
-        user, _ = Security.Authentication().authenticate(request)
-        self.assertIsNone(user)
+    def test_authenticate_expired_token(self):
+        token = Security.generate_token(self.user, issue_for_days=-1)
+        with self.assertRaises(exceptions.AuthenticationFailed):
+            self.authenticate(f'Bearer {token}')
+
+    def test_authenticate_deleted_user(self):
+        token = Security.generate_token(self.user, issue_for_days=7)
+        self.user.delete()
+        with self.assertRaises(exceptions.AuthenticationFailed):
+            self.authenticate(f'Bearer {token}')
 
     def test_authenticate_banned_user(self):
         self.user.banned = True
         self.user.save()
         token = Security.generate_token(self.user, issue_for_days=7)
-        request = self.factory.get('', HTTP_AUTHORIZATION=f'Bearer {token}')
-        with self.assertRaises(Exceptions.BannedException):
-            Security.Authentication().authenticate(request)
+        with self.assertRaises(Exceptions.Banned):
+            self.authenticate(f'Bearer {token}')
 
     def test_authenticate_user_details_changed(self):
         token = jwt.encode(
@@ -530,9 +535,8 @@ class TestSecurity(APITestCase):
             settings.SECRET_KEY,
             algorithm='HS256',
         )
-        request = self.factory.get('', HTTP_AUTHORIZATION=f'Bearer {token}')
-        user, _ = Security.Authentication().authenticate(request)
-        self.assertIsNone(user)
+        with self.assertRaises(exceptions.AuthenticationFailed):
+            self.authenticate(f'Bearer {token}')
 
 
 class TestValidation(APITestCase):
@@ -588,18 +592,18 @@ class TestValidation(APITestCase):
     def test_serializer_with_invalid_field_data(self):
         data = {'name': '', 'age': 'invalid'}
         ser = self.DummySerializer(data=data)
-        with self.assertRaises(VerificationException) as context:
+        with self.assertRaises(serializers.ValidationError) as context:
             Validation.serializer(ser)
         expected_errors = {'name': ['This field may not be blank.'], 'age': ['A valid integer is required.']}
-        self.assertEqual(context.exception.args[0], expected_errors)
+        self.assertEqual(context.exception.detail, expected_errors)
 
     def test_serializer_with_non_field_error(self):
         data = {'name': 'Invalid Name', 'age': 25}
         ser = self.DummySerializer(data=data)
-        with self.assertRaises(VerificationException) as context:
+        with self.assertRaises(serializers.ValidationError) as context:
             Validation.serializer(ser)
         expected_errors = {'non_field_errors': ['Invalid Name']}
-        self.assertEqual(context.exception.args[0], expected_errors)
+        self.assertEqual(context.exception.detail, expected_errors)
 
     def test_is_limited_within_limit(self):
         for idx in range(5):
@@ -744,7 +748,7 @@ class TestMedia(APITestCase):
 
     def test_path_traversal_attack(self):
         response: Response = self.client.get('/media/../recipes/settings.py')
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_non_existent_file(self):
         response: Response = self.client.get('/media/user/non_existent_file.jpg')

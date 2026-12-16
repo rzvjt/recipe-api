@@ -79,7 +79,7 @@ class TestRecipeCUD(APITestCase):
             **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'categories': ['category limit exceeded.']}})
+        self.assertEqual(response.data, {'categories': ['category limit exceeded.']})
 
     @override_settings(APP_LIMIT_RECIPES=(1, 24))
     def test_create_recipe_limit_exceeded_for_regular_user(self):
@@ -194,7 +194,7 @@ class TestRecipeCUD(APITestCase):
             format='json',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(Recipe.objects.filter(name='New Recipe').exists())
 
 
@@ -249,7 +249,7 @@ class TestRecipePhotoCUD(APITestCase):
             **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['photo limit exceeded.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['photo limit exceeded.']})
 
     def test_update_recipe_photo_with_number_adjustment(self):
         photos = [
@@ -299,7 +299,7 @@ class TestRecipePhotoCUD(APITestCase):
             format='multipart',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(RecipePhoto.objects.filter(recipe=self.recipe).exists())
 
     def test_update_recipe_photo_unauthorized(self):
@@ -376,7 +376,7 @@ class TestRecipeInstructionCUD(APITestCase):
             **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['instruction limit exceeded.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['instruction limit exceeded.']})
 
     def test_update_recipe_instruction_with_number_adjustment(self):
         instructions = [
@@ -439,7 +439,7 @@ class TestRecipeInstructionCUD(APITestCase):
             format='multipart',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(RecipeInstruction.objects.filter(recipe=self.recipe).exists())
 
     def test_update_recipe_instruction_unauthorized(self):
@@ -561,7 +561,7 @@ class TestRecipeIngredients(APITestCase):
             **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'non_field_errors': ['ingredient limit exceeded.']})
+        self.assertEqual(response.data, {'non_field_errors': ['ingredient limit exceeded.']})
         self.assertFalse(RecipeIngredient.objects.filter(recipe=self.recipe, ingredient=self.ingredient2).exists())
 
     def test_add_ingredient_to_recipe_unauthorized(self):
@@ -571,7 +571,7 @@ class TestRecipeIngredients(APITestCase):
         response: Response = self.client.post(
             f'/recipe/ingredient/{self.recipe.pk}/{self.ingredient.pk}', data={'amount': 1.0}, format='json', **headers
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(RecipeIngredient.objects.filter(recipe=self.recipe).exists())
 
     def test_update_ingredient_in_recipe_unauthorized(self):
@@ -669,7 +669,7 @@ class TestRecipeSubmission(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ["categories can't be empty."]}})
+        self.assertEqual(response.data, {'non_field_errors': ["categories can't be empty."]})
 
     def test_recipe_submission_with_missing_photos(self):
         self.recipe.categories.add(self.category)
@@ -683,7 +683,7 @@ class TestRecipeSubmission(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ["photos can't be empty."]}})
+        self.assertEqual(response.data, {'non_field_errors': ["photos can't be empty."]})
 
     def test_recipe_submission_with_missing_instructions(self):
         self.recipe.categories.add(self.category)
@@ -695,7 +695,7 @@ class TestRecipeSubmission(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ["instructions can't be empty."]}})
+        self.assertEqual(response.data, {'non_field_errors': ["instructions can't be empty."]})
 
     def test_recipe_submission_with_missing_ingredients(self):
         self.recipe.categories.add(self.category)
@@ -706,7 +706,7 @@ class TestRecipeSubmission(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ["ingredients can't be empty."]}})
+        self.assertEqual(response.data, {'non_field_errors': ["ingredients can't be empty."]})
 
     def test_recipe_submission_already_submitted(self):
         self.recipe.submit_status = SubmitStatuses.SUBMITTED
@@ -725,7 +725,7 @@ class TestRecipeSubmission(APITestCase):
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.put(f'/recipe/submit/{self.recipe.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.submit_status, SubmitStatuses.UNSUBMITTED)
 
@@ -869,7 +869,7 @@ class TestCookRecipe(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(f'/recipe/cook/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['insufficient ingredients.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['insufficient ingredients.']})
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient1).amount, Decimal('2.0'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient2).amount, Decimal('0.5'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient3).amount, Decimal('3.0'))
@@ -881,7 +881,7 @@ class TestCookRecipe(APITestCase):
             f'/recipe/cook/{self.recipe.pk}', data={'servings': 3}, format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['insufficient ingredients.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['insufficient ingredients.']})
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient1).amount, Decimal('2.0'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient2).amount, Decimal('1.8'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient3).amount, Decimal('3.0'))
@@ -892,7 +892,7 @@ class TestCookRecipe(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(f'/recipe/cook/{self.recipe.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['insufficient ingredients.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['insufficient ingredients.']})
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient1).amount, Decimal('2.0'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient3).amount, Decimal('3.0'))
         self.assertEqual(UserIngredient.objects.get(user=self.user, ingredient=self.ingredient4).amount, Decimal('1.0'))
@@ -902,7 +902,7 @@ class TestCookRecipe(APITestCase):
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(f'/recipe/cook/{self.recipe.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -952,7 +952,7 @@ class TestRecipeFavour(APITestCase):
         unverified_token = security.generate_token(unverified_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {unverified_token}'}
         response: Response = self.client.post(f'/recipe/change-favourite/{self.recipe.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -1183,7 +1183,7 @@ class TestRatingCUD(APITestCase):
             f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'non_field_errors': ['recipe already rated.']}})
+        self.assertEqual(response.data, {'non_field_errors': ['recipe already rated.']})
 
     def test_update_rating_successful(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')
@@ -1212,7 +1212,7 @@ class TestRatingCUD(APITestCase):
         response: Response = self.client.post(
             f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(Rating.objects.filter(recipe=self.recipe, user=self.user).exists())
 
     def test_update_rating_unauthorized(self):

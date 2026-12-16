@@ -85,7 +85,7 @@ class TestCategoryCUD(APITestCase):
         recipe.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
         response: Response = self.client.delete(f'/category/{category.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Category.objects.filter(pk=category.pk).exists())
 
     def test_create_category_unauthorized(self):
@@ -95,7 +95,7 @@ class TestCategoryCUD(APITestCase):
         self.assertFalse(Category.objects.filter(name='Unauthorized Category').exists())
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post('/category', data=data, format='multipart', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_update_category_unauthorized(self):
         category = Category.objects.create(
@@ -108,7 +108,7 @@ class TestCategoryCUD(APITestCase):
             format='json',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         category.refresh_from_db()
         self.assertNotEqual(category.name, 'Unauthorized Update')
         self.assertNotEqual(category.about, 'This should fail.')
@@ -121,7 +121,7 @@ class TestCategoryCUD(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.delete(f'/category/{category.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Category.objects.filter(pk=category.pk).exists())
 
     def test_delete_category_with_no_accepted_recipes_as_moderator(self):
@@ -181,7 +181,7 @@ class TestCategoryFavour(APITestCase):
         response: Response = self.client.post(
             f'/category/change-favourite/{self.category.pk}', format='json', **headers
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -258,7 +258,7 @@ class TestIngredientCUD(APITestCase):
         recipe.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
         response: Response = self.client.delete(f'/ingredient/{ingredient.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Ingredient.objects.filter(pk=ingredient.pk).exists())
 
     def test_create_ingredient_unauthorized(self):
@@ -268,7 +268,7 @@ class TestIngredientCUD(APITestCase):
         self.assertFalse(Ingredient.objects.filter(name='Unauthorized Ingredient').exists())
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post('/ingredient', data=data, format='multipart', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_update_ingredient_unauthorized(self):
         ingredient = Ingredient.objects.create(
@@ -281,7 +281,7 @@ class TestIngredientCUD(APITestCase):
             format='json',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         ingredient.refresh_from_db()
         self.assertNotEqual(ingredient.name, 'Unauthorized Update')
         self.assertNotEqual(ingredient.about, 'This should fail.')
@@ -294,7 +294,7 @@ class TestIngredientCUD(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.delete(f'/ingredient/{ingredient.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Ingredient.objects.filter(pk=ingredient.pk).exists())
 
     def test_delete_ingredient_with_no_accepted_recipes_as_moderator(self):
@@ -383,7 +383,7 @@ class TestIngredientInventory(APITestCase):
             f'/ingredient/inventory/{self.ingredient2.pk}', data={'amount': 0.50}, format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'non_field_errors': ['inventory limit exceeded.']})
+        self.assertEqual(response.data, {'non_field_errors': ['inventory limit exceeded.']})
         self.assertFalse(UserIngredient.objects.filter(user=self.user, ingredient=self.ingredient2).exists())
 
     def test_add_ingredient_unauthorized(self):
@@ -397,5 +397,5 @@ class TestIngredientInventory(APITestCase):
         response: Response = self.client.post(
             f'/ingredient/inventory/{self.ingredient.pk}', data={'amount': 2.5}, format='json', **headers
         )
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(UserIngredient.objects.filter(user=unverified_user, ingredient=self.ingredient).exists())

@@ -5,8 +5,6 @@ from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
-from recipes.utils.exception import VerificationException
-
 
 def photo(photo: UploadedFile):
     if photo is not None:
@@ -27,9 +25,7 @@ def order_by(data: list[str], options: list[str]):
 
 
 def serializer(ser: serializers.Serializer):
-    if not ser.is_valid():
-        errors = {key: [str(err) for err in value] for key, value in ser.errors.items()}
-        raise VerificationException(errors)
+    ser.is_valid(raise_exception=True)
     return ser
 
 

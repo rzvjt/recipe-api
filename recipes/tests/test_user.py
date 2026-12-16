@@ -140,8 +140,7 @@ class TestReport(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         response: Response = self.client.post(f'/user/report/{self.reported_user.pk}', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('detail', response.data)
-        expected_data = {'detail': {'non_field_errors': ['user already reported.']}}
+        expected_data = {'non_field_errors': ['user already reported.']}
         self.assertEqual(response.data, expected_data)
 
     def test_report_creation_limit_exceeded(self):

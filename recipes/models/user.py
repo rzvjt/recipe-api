@@ -25,6 +25,10 @@ class UserAuthentication(models.Model):
     class Meta:
         abstract = True
 
+    # Read by DRF (IsAuthenticated, throttles); the anonymous counterpart is security.AnonymousUser.
+    is_authenticated = True
+    is_anonymous = False
+
     @property
     def is_verified(self) -> bool:
         return self.email_verified_at is not None
