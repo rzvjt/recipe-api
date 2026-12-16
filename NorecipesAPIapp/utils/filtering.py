@@ -1,6 +1,6 @@
 import re
 from datetime import timedelta
-from django.db.models import Q, Manager
+from django.db.models import F, Q, Manager
 from NorecipesAPIapp.models.timestamp import utc_now
 from NorecipesAPIapp.models.recipe import SubmitStatuses
 
@@ -37,8 +37,15 @@ def order_by(qryset: Manager, vdata, **recent_replace):
                     qryset = qryset.annotate(**{rec_param: function(function_param, filter=filter, distinct=True)})
                     order_by = [rec_param if param == order_param else param for param in order_by]
                     order_by = [f'-{rec_param}' if param == f'-{order_param}' else param for param in order_by]
-        qryset = qryset.order_by(*order_by)
+        qryset = qryset.order_by(*[_null_safe(param) for param in order_by])
     return qryset
+
+
+def _null_safe(param: str):
+    """ Orders NULLs as the lowest value on every backend (SQLite does by default, Postgres does not) """
+    if param.startswith('-'):
+        return F(param[1:]).desc(nulls_last=True)
+    return F(param).asc(nulls_first=True)
 
 
 def paginate(qryset: Manager, vdata, serialization_function):

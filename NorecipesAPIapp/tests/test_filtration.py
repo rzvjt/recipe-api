@@ -669,7 +669,7 @@ class TestRatingFilter(APITestCase):
             'created_at': self.rating1.created_at.isoformat(), 
             'edited_at': None, 'like_count': 4, 'liked': True,
             'recipe': {
-                'id': 1, 'photo': None, 'user': {
+                'id': self.rating1.recipe.pk, 'photo': None, 'user': {
                     'id': self.rating1.recipe.user.pk, 'photo': None, 'name': 'User One', 
                     'created_at': self.rating1.recipe.user.created_at.isoformat()
                 }, 
