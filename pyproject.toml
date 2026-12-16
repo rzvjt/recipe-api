@@ -1,0 +1,21 @@
+[project]
+name = "norecipes-api"
+version = "0.1.0"
+description = "REST API backend for a food recipe site, built with Django REST Framework."
+requires-python = ">=3.12"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["NorecipesAPIapp/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "DJ"]
+ignore = [
+    # Both need model changes and migrations; revisit with the model cleanup.
+    "DJ001", # null=True on CharField
+    "DJ008", # model without __str__
+]
+
+[tool.ruff.format]
+quote-style = "single"
