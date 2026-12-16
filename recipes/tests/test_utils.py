@@ -423,8 +423,8 @@ class TestVerification(APITestCase):
         return parse_qs(urlparse(re.search(r'https://\S+', mail.outbox[index].body).group()).query)['code'][0]
 
     def test_verify_send(self):
-        Verification.Email.send(self.user)
-        Verification.PasswordReset.send(self.user)
+        Verification.send_verification_email(self.user)
+        Verification.send_password_reset_email(self.user)
         self.user.refresh_from_db()
         self.assertGreater(self.user.verification_code_expires_at, timezone.now())
         self.assertGreater(self.user.reset_code_expires_at, timezone.now())
@@ -432,12 +432,12 @@ class TestVerification(APITestCase):
         self.assertEqual(email_record_count, 2)
         self.assertEqual(len(mail.outbox), 2)
         verification_code, reset_code = self.emailed_code(0), self.emailed_code(1)
-        self.assertEqual(mail.outbox[0].subject, Verification.VerificationStrings.title)
+        self.assertEqual(mail.outbox[0].subject, Verification.VERIFICATION_SUBJECT)
         expected_url = f'https://frontend.example.com/verify-email?code={verification_code}'
         self.assertIn(expected_url, mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
         expected_url = f'https://frontend.example.com/reset-password?user={self.user.pk}&code={reset_code}'
-        self.assertEqual(mail.outbox[1].subject, Verification.ResetStrings.title)
+        self.assertEqual(mail.outbox[1].subject, Verification.RESET_SUBJECT)
         self.assertIn(expected_url, mail.outbox[1].body)
         self.assertEqual(mail.outbox[1].to, [self.user.email])
         # Only hashes are stored, and the emailed codes match them.

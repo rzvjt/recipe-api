@@ -14,14 +14,10 @@ def frontend_url(path: str, **params) -> str:
     return f'{settings.APP_FRONTEND_URL.rstrip("/")}/{path}?{urlencode(params)}'
 
 
-class VerificationStrings:
-    title = 'Recipe App - Email Verification'
-    message = 'Please verify your email address by opening the following link:\n{}'
-
-
-class ResetStrings:
-    title = 'Recipe App - Password reset'
-    message = 'Reset your password by opening the following link:\n{}'
+VERIFICATION_SUBJECT = 'Recipe App - Email Verification'
+VERIFICATION_MESSAGE = 'Please verify your email address by opening the following link:\n{}'
+RESET_SUBJECT = 'Recipe App - Password reset'
+RESET_MESSAGE = 'Reset your password by opening the following link:\n{}'
 
 
 def record_email(user: User):
@@ -32,19 +28,17 @@ def record_email(user: User):
     EmailRecord(user=user).save()
 
 
-class Email:
-    def send(user: User):
-        code = user.issue_code('verification')
-        user.save()
-        record_email(user)
-        message = VerificationStrings.message.format(frontend_url('verify-email', code=code))
-        mail.send_mail(VerificationStrings.title, message, None, [user.email])
+def _send_code(user: User, kind: str, subject: str, message: str, path: str, params: dict):
+    """Issues a fresh one-time code of `kind`, saves its hash and mails the user a frontend link carrying it."""
+    code = user.issue_code(kind)
+    user.save(update_fields=[f'{kind}_code_hash', f'{kind}_code_expires_at'])
+    record_email(user)
+    mail.send_mail(subject, message.format(frontend_url(path, **params, code=code)), None, [user.email])
 
 
-class PasswordReset:
-    def send(user: User):
-        code = user.issue_code('reset')
-        user.save()
-        record_email(user)
-        message = ResetStrings.message.format(frontend_url('reset-password', user=user.pk, code=code))
-        mail.send_mail(ResetStrings.title, message, None, [user.email])
+def send_verification_email(user: User):
+    _send_code(user, 'verification', VERIFICATION_SUBJECT, VERIFICATION_MESSAGE, 'verify-email', {})
+
+
+def send_password_reset_email(user: User):
+    _send_code(user, 'reset', RESET_SUBJECT, RESET_MESSAGE, 'reset-password', {'user': user.pk})

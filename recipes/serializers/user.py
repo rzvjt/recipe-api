@@ -58,7 +58,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = User(**validated_data)
         security.set_password(user, password)
         user.save()
-        verification.Email.send(user)
+        verification.send_verification_email(user)
         return user
 
 

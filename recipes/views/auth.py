@@ -67,7 +67,7 @@ class AuthViewSet(ActionConfigMixin, viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         if 'email' in serializer.validated_data:
-            verification.Email.send(user)
+            verification.send_verification_email(user)
         log.info('User auth updated - user %s', user.pk)
         return token_response(user)
 
@@ -77,7 +77,7 @@ class AuthViewSet(ActionConfigMixin, viewsets.GenericViewSet):
         user: User = request.user
         if user.is_verified:
             return Response({'non_field_errors': ['email already verified.']}, status=status.HTTP_400_BAD_REQUEST)
-        verification.Email.send(user)
+        verification.send_verification_email(user)
         log.info('Verification email sent - user %s', user.pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -100,7 +100,7 @@ class AuthViewSet(ActionConfigMixin, viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         user = User.objects.filter(email=serializer.validated_data['email'], banned=False).first()
         if user is not None:
-            verification.PasswordReset.send(user)
+            verification.send_password_reset_email(user)
             log.info('Password reset email sent - user %s', user.pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
