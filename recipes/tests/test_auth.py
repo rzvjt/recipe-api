@@ -9,6 +9,7 @@ from rest_framework.test import APITestCase
 
 import recipes.utils.security as security
 from recipes.models.user import EmailRecord, User
+from recipes.tests.helpers import assert_quota_exceeded
 
 
 class TestToken(APITestCase):
@@ -201,9 +202,7 @@ class TestVerification(APITestCase):
             EmailRecord.objects.create(user=self.user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
         response: Response = self.client.post('/auth/email-verification', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'limit': limit[0], 'hours': limit[1]}}
-        self.assertEqual(response.data, expected_data)
+        assert_quota_exceeded(self, response, limit=limit[0], hours=limit[1])
         previous_verification_code_hash = self.user.verification_code_hash
         previous_verification_code_expires_at = self.user.verification_code_expires_at
         self.user.refresh_from_db()
@@ -267,9 +266,7 @@ class TestPasswordReset(APITestCase):
         for _ in range(limit[0]):
             EmailRecord.objects.create(user=self.user)
         response: Response = self.client.post('/auth/password-reset', data={'email': 'test@example.com'}, format='json')
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'limit': limit[0], 'hours': limit[1]}}
-        self.assertEqual(response.data, expected_data)
+        assert_quota_exceeded(self, response, limit=limit[0], hours=limit[1])
         previous_reset_code_hash = self.user.reset_code_hash
         previous_reset_code_expires_at = self.user.reset_code_expires_at
         self.user.refresh_from_db()

@@ -1,6 +1,5 @@
 import logging
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from rest_framework import status
@@ -16,7 +15,7 @@ import recipes.utils.security as security
 import recipes.utils.validation as validation
 from recipes.models.recipe import SubmitStatuses as Statuses
 from recipes.models.user import User, UserReport
-from recipes.utils.exception import ContentLimitException
+from recipes.throttling import ReportQuota
 
 log = logging.getLogger(__name__)
 
@@ -61,12 +60,11 @@ class ChangeModeratorView(APIView):
 
 
 class ReportView(APIView):
+    throttle_classes = [ReportQuota]
+
     @transaction.atomic
     def post(self, request: Request, user_id: int):
         user: User = permission.user(request)
-        if validation.is_limited(user, UserReport, settings.APP_LIMIT_REPORTS):
-            limit = settings.APP_LIMIT_REPORTS
-            raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         reported: User = get(User, pk=user_id, banned=False)
         serializer = serializers.ReportSerializer(user=user, reported=reported, data={})
         validation.serializer(serializer).save()

@@ -57,8 +57,6 @@ class ExceptionView(APIView):
                         'non_field_errors': ['invalid email or password.'],
                     }
                 )
-            case 'content-limit-error':
-                raise Exceptions.ContentLimitException({'limit': 10, 'hours': 1})
             case 'not-authenticated':
                 raise exceptions.NotAuthenticated()
             case 'permission-denied':
@@ -95,11 +93,6 @@ class TestExceptionHandler(APITestCase):
             response.data,
             {'name': ['has to be longer than 3 characters.'], 'non_field_errors': ['invalid email or password.']},
         )
-
-    def test_content_limit_exception(self):
-        response: Response = self.client.get('/test/exceptions/content-limit-error')
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {'limit': 10, 'hours': 1})
 
     def test_not_authenticated(self):
         response: Response = self.client.get('/test/exceptions/not-authenticated')
@@ -604,34 +597,6 @@ class TestValidation(APITestCase):
             Validation.serializer(ser)
         expected_errors = {'non_field_errors': ['Invalid Name']}
         self.assertEqual(context.exception.detail, expected_errors)
-
-    def test_is_limited_within_limit(self):
-        for idx in range(5):
-            Recipe.objects.create(
-                user=self.user,
-                name=f'Test Recipe {idx}',
-                title='Test Recipe Title',
-                prep_time=10,
-                calories=100,
-                submit_status=0,
-                deny_message='',
-            )
-        result = Validation.is_limited(self.user, Recipe, limit=(10, 24))
-        self.assertFalse(result)
-
-    def test_is_limited_exceeds_limit(self):
-        for idx in range(15):
-            Recipe.objects.create(
-                user=self.user,
-                name=f'Test Recipe {idx}',
-                title='Test Recipe Title',
-                prep_time=10,
-                calories=100,
-                submit_status=0,
-                deny_message='',
-            )
-        result = Validation.is_limited(self.user, Recipe, limit=(10, 24))
-        self.assertTrue(result)
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')

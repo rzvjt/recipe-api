@@ -19,7 +19,7 @@ from recipes.models.recipe import (
     SubmitStatuses,
 )
 from recipes.models.user import User
-from recipes.tests.helpers import api_datetime
+from recipes.tests.helpers import api_datetime, assert_quota_exceeded
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -99,8 +99,7 @@ class TestRecipeCUD(APITestCase):
             format='json',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'limit': 1, 'hours': 24}})
+        assert_quota_exceeded(self, response, limit=1, hours=24)
 
     @override_settings(APP_LIMIT_RECIPES_MODERATOR=(1, 24))
     def test_create_recipe_limit_exceeded_for_moderator(self):
@@ -120,8 +119,7 @@ class TestRecipeCUD(APITestCase):
             format='json',
             **headers,
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'limit': 1, 'hours': 24}})
+        assert_quota_exceeded(self, response, limit=1, hours=24)
 
     def test_update_recipe(self):
         recipe = Recipe.objects.create(
@@ -1173,8 +1171,7 @@ class TestRatingCUD(APITestCase):
         response: Response = self.client.post(
             f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'detail': {'limit': 0, 'hours': 24}})
+        assert_quota_exceeded(self, response, limit=0, hours=24)
 
     def test_create_rating_recipe_already_rated(self):
         Rating.objects.create(user=self.user, recipe=self.recipe, stars=5, content='Already rated!')

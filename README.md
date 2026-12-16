@@ -13,7 +13,7 @@ A REST API backend for a food recipe site, built in Django Rest Framework. Suppo
 - **Generic AND/OR substring search** across multiple fields with light morphological normalization (strip `'s`, plural `s`).
 - **Time-windowed ordering** — sort by "popularity in the last N days" via dynamic queryset annotation rewrites.
 - **Role-based permission system** (Anon / User / Verified / Moderator / Admin) with role-gated query parameters (e.g. `submit_status` filter accepts different values per role).
-- **Rate-limited content creation** — per-user, per-resource, per-time-window limits enforced at the serializer layer.
+- **Content quotas** — per-user, per-resource, per-time-window limits as DRF throttles that count database rows (exact across workers, rejected requests don't count), answered with 429 and `Retry-After`.
 - **222 tests**, runs against in-memory SQLite locally, Postgres in Docker.
 
 
@@ -134,7 +134,7 @@ Errors use Django REST Framework's standard format.
 | Status | Cause | Body |
 | --- | --- | --- |
 | 400 | Validation error | `{"field_name": ["message", ...], "non_field_errors": [...]}` |
-| 400 | Content rate limit exceeded | `{"detail": {"limit": 10, "hours": 1}}` |
 | 401 | No token where one is required, or an invalid, expired or revoked token | `{"detail": "..."}` |
 | 403 | Authenticated but not allowed (e.g. unverified email, not a moderator), or banned | `{"detail": "..."}` |
 | 404 | Resource not found or not accessible to caller | `{"detail": "..."}` |
+| 429 | Content quota reached (e.g. 5 recipes per 24 hours); `Retry-After` says when a slot frees up | `{"detail": "..."}` |

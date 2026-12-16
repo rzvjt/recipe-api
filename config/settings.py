@@ -49,6 +49,9 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ],
     'EXCEPTION_HANDLER': 'recipes.utils.exception.handler',
+    # Used by the generic views and viewsets; content quotas are declared per view (recipes.throttling).
+    'DEFAULT_PAGINATION_CLASS': 'recipes.pagination.PageNumberPagination',
+    'DEFAULT_FILTER_BACKENDS': ['recipes.filters.WindowedOrderingFilter'],
 }
 
 AUTH_PASSWORD_VALIDATORS = [

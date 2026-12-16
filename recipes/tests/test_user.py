@@ -9,7 +9,7 @@ import recipes.tests.media_utils as media_utils
 import recipes.utils.security as security
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User, UserReport
-from recipes.tests.helpers import api_datetime
+from recipes.tests.helpers import api_datetime, assert_quota_exceeded
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -154,9 +154,7 @@ class TestReport(APITestCase):
             email='another_user@example.com', name='Another User', email_verified_at=timezone.now()
         )
         response: Response = self.client.post(f'/user/report/{new_reported_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        expected_data = {'detail': {'limit': 15, 'hours': 24}}
-        self.assertEqual(response.data, expected_data)
+        assert_quota_exceeded(self, response, limit=15, hours=24)
 
     def test_report_banned_user(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}

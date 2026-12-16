@@ -1,7 +1,5 @@
 import logging
-from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
@@ -14,8 +12,8 @@ import recipes.utils.permission as permission
 import recipes.utils.security as security
 import recipes.utils.validation as validation
 import recipes.utils.verification as verification
-from recipes.models.user import EmailRecord, User
-from recipes.utils.exception import ContentLimitException
+from recipes.models.user import User
+from recipes.throttling import EmailCodeQuota
 
 log = logging.getLogger(__name__)
 
@@ -53,15 +51,12 @@ class UpdateView(APIView):
 
 
 class VerificationView(APIView):
+    throttle_classes = [EmailCodeQuota]
+
     @transaction.atomic
     def post(self, request: Request):
         user: User = permission.user(request)
         user.refresh_from_db()
-        limit = settings.APP_LIMIT_EMAIL_CODES
-        dtm_offset = timezone.now() - timedelta(hours=limit[1])
-        EmailRecord.objects.filter(created_at__lte=dtm_offset).delete()
-        if validation.is_limited(user, EmailRecord, limit):
-            raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         validation.serializer(serializers.SendVerificationSerializer(user=user, data={}))
         verification.Email.send(user)
         log.info(f'Verification email sent - user {user.pk}')
@@ -81,17 +76,14 @@ class VerificationView(APIView):
 
 
 class PasswordResetView(APIView):
+    throttle_classes = [EmailCodeQuota]
+
     @transaction.atomic
     def post(self, request: Request):
         serializer = serializers.SendPasswordResetSerializer(data=request.data)
         serializer = validation.serializer(serializer)
         user: User = serializer.validated_data['user']
         if isinstance(user, User):
-            limit = settings.APP_LIMIT_EMAIL_CODES
-            dtm_offset = timezone.now() - timedelta(hours=limit[1])
-            EmailRecord.objects.filter(created_at__lte=dtm_offset).delete()
-            if validation.is_limited(user, EmailRecord, settings.APP_LIMIT_EMAIL_CODES):
-                raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
             verification.PasswordReset.send(user)
             log.info(f'Password reset email sent - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
