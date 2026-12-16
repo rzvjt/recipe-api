@@ -19,4 +19,4 @@ COPY . .
 RUN mkdir -p /app/media /app/database
 EXPOSE 8000
 
-CMD ["gunicorn", "--workers", "3", "--bind", "0.0.0.0:8000", "NorecipesAPI.wsgi:application"]
+CMD ["gunicorn", "--workers", "3", "--bind", "0.0.0.0:8000", "config.wsgi:application"]

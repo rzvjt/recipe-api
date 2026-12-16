@@ -2,15 +2,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: norecipes
-      POSTGRES_USER: norecipes
-      POSTGRES_PASSWORD: norecipes
+      POSTGRES_DB: recipe_api
+      POSTGRES_USER: recipe_api
+      POSTGRES_PASSWORD: recipe_api
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U norecipes"]
+      test: ["CMD-SHELL", "pg_isready -U recipe_api"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -28,7 +28,7 @@ services:
         condition: service_healthy
     command: >
       sh -c "python manage.py migrate --noinput &&
-             gunicorn --workers 3 --bind 0.0.0.0:8000 NorecipesAPI.wsgi:application"
+             gunicorn --workers 3 --bind 0.0.0.0:8000 config.wsgi:application"
 
 volumes:
   postgres_data:

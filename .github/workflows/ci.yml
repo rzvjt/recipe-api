@@ -29,18 +29,18 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: norecipes
-          POSTGRES_USER: norecipes
-          POSTGRES_PASSWORD: norecipes
+          POSTGRES_DB: recipe_api
+          POSTGRES_USER: recipe_api
+          POSTGRES_PASSWORD: recipe_api
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U norecipes"
+          --health-cmd "pg_isready -U recipe_api"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://norecipes:norecipes@localhost:5432/norecipes' || '' }}
+      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://recipe_api:recipe_api@localhost:5432/recipe_api' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

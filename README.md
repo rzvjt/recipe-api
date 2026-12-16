@@ -1,4 +1,4 @@
-# NorecipesAPI
+# Recipe API
 
 ![Python](https://img.shields.io/badge/python-3.12-blue) ![Django](https://img.shields.io/badge/django-4.2-darkgreen) ![DRF](https://img.shields.io/badge/DRF-3.15-red)
 
@@ -34,8 +34,8 @@ A REST API backend for a food recipe site, built in Django Rest Framework. Suppo
 ## Running it
 
 ```bash
-git clone https://github.com/rezvoj/NorecipesAPI.git
-cd NorecipesAPI
+git clone https://github.com/rezvoj/recipe-api.git
+cd recipe-api
 cp .env.example .env  # edit secrets before exposing publicly
 docker compose up --build
 ```
@@ -72,8 +72,8 @@ All runtime configuration is read from environment variables — see [`.env.exam
 ## Architecture
 
 ```
-NorecipesAPI/        # Django project (settings, root URLs)
-NorecipesAPIapp/
+config/              # Django project (settings, root URLs)
+recipes/
 ├── models/          # User, Recipe, Category, Ingredient, Rating, etc.
 ├── serializers/     # DRF serializers + filter param schemas
 ├── views/           # APIView classes

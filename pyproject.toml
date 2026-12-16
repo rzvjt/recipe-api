@@ -1,5 +1,5 @@
 [project]
-name = "norecipes-api"
+name = "recipe-api"
 version = "0.1.0"
 description = "REST API backend for a food recipe site, built with Django REST Framework."
 requires-python = ">=3.12"
@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-extend-exclude = ["NorecipesAPIapp/migrations"]
+extend-exclude = ["recipes/migrations"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "DJ"]
