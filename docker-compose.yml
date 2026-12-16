@@ -28,7 +28,7 @@ services:
         condition: service_healthy
     command: >
       sh -c "python manage.py migrate --noinput &&
-             gunicorn --workers 3 --bind 0.0.0.0:8000 config.wsgi:application"
+             exec gunicorn --workers 3 --bind 0.0.0.0:8000 config.wsgi:application"
 
 volumes:
   postgres_data:
