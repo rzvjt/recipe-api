@@ -85,10 +85,12 @@ if environ.get('DATABASE_URL'):
         }
     }
 else:
+    _SQLITE_PATH = BASE_DIR / 'database' / 'db.sqlite3'
+    _SQLITE_PATH.parent.mkdir(exist_ok=True)  # SQLite creates the file, not its folder
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'database/db.sqlite3',
+            'NAME': _SQLITE_PATH,
         }
     }
 
