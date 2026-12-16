@@ -1,7 +1,10 @@
 import json as _json
+import sys
 import urllib.parse
 from os import environ
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # NON-CONFIGURABLE
 
@@ -9,8 +12,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 WSGI_APPLICATION = 'config.wsgi.application'
 ROOT_URLCONF = 'config.urls'
 
-SECRET_KEY = environ.get('APP_SECRET_KEY', 'DEFAULT_UNSECURE_SECRET_KEY')
-APP_ADMIN_CODE = environ.get('APP_ADMIN_CODE', 'DEFAULT_UNSECURE_ADMIN_CODE')
+DEBUG = environ.get('APP_DEBUG', 'False').lower() == 'true'
+_RUNNING_TESTS = sys.argv[1:2] == ['test']
+
+# The secret key signs JWTs. Without one, only local development and the test suite may run.
+SECRET_KEY = environ.get('APP_SECRET_KEY')
+if not SECRET_KEY:
+    if not (DEBUG or _RUNNING_TESTS):
+        raise ImproperlyConfigured('APP_SECRET_KEY must be set unless APP_DEBUG=true.')
+    SECRET_KEY = 'insecure-development-only-secret-key-do-not-deploy'
+
+# Requests carrying this code in the ADMINCODE header act as admin. Unset or empty disables admin access.
+APP_ADMIN_CODE = environ.get('APP_ADMIN_CODE') or None
 
 USE_I18N = False
 USE_TZ = False
@@ -50,7 +63,6 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # CONFIGURABLE
-DEBUG = environ.get('APP_DEBUG', 'False').lower() == 'true'
 ALLOWED_HOSTS = environ.get('APP_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

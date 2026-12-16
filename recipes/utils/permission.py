@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest
@@ -21,8 +23,11 @@ def verified(request: Request):
 
 
 def is_admin(request: HttpRequest):
-    code = request.META.get('HTTP_ADMINCODE', None)
-    return code == settings.APP_ADMIN_CODE
+    expected = settings.APP_ADMIN_CODE
+    code = request.META.get('HTTP_ADMINCODE')
+    if not expected or not code:
+        return False
+    return secrets.compare_digest(code.encode(), expected.encode())
 
 
 def admin(request: Request):

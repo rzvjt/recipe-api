@@ -386,6 +386,16 @@ class TestPermissions(APITestCase):
         result = Permissions.is_admin(request)
         self.assertTrue(result)
 
+    def test_is_admin_disabled_without_admin_code(self):
+        for configured in (None, ''):
+            with self.settings(APP_ADMIN_CODE=configured):
+                request = self.factory.get('')
+                self.assertFalse(Permissions.is_admin(request))
+                request.META['HTTP_ADMINCODE'] = ''
+                self.assertFalse(Permissions.is_admin(request))
+                request.META['HTTP_ADMINCODE'] = 'TEST_ADMIN_CODE'
+                self.assertFalse(Permissions.is_admin(request))
+
     def test_admin_function(self):
         request = self.factory.get('')
         request.user = User()
