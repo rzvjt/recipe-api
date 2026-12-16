@@ -13,6 +13,7 @@ from django.db.models import Avg, Count
 from django.http import Http404
 from django.test import override_settings
 from django.urls import path
+from django.utils import timezone
 from PIL import Image
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -27,7 +28,6 @@ import recipes.utils.security as Security
 import recipes.utils.validation as Validation
 import recipes.utils.verification as Verification
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
-from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 from recipes.utils.exception import VerificationException
 
@@ -196,7 +196,7 @@ class TestOrderByFunction(APITestCase):
             prep_time=30,
             calories=600,
             submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=5),
+            created_at=timezone.now() - timedelta(days=5),
             user=self.user1,
         )
         self.recipe2 = Recipe.objects.create(
@@ -205,7 +205,7 @@ class TestOrderByFunction(APITestCase):
             prep_time=45,
             calories=500,
             submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
             user=self.user2,
         )
         self.recipe3 = Recipe.objects.create(
@@ -214,7 +214,7 @@ class TestOrderByFunction(APITestCase):
             prep_time=60,
             calories=450,
             submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=2),
+            created_at=timezone.now() - timedelta(days=2),
             user=self.user1,
         )
         self.recipe4 = Recipe.objects.create(
@@ -223,19 +223,39 @@ class TestOrderByFunction(APITestCase):
             prep_time=75,
             calories=300,
             submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=8),
+            created_at=timezone.now() - timedelta(days=8),
             user=self.user2,
         )
-        Rating.objects.create(recipe=self.recipe1, user=self.user1, stars=2, created_at=utc_now() - timedelta(days=3))
-        Rating.objects.create(recipe=self.recipe1, user=self.user2, stars=5, created_at=utc_now() - timedelta(days=4))
-        Rating.objects.create(recipe=self.recipe1, user=self.user3, stars=4, created_at=utc_now() - timedelta(days=9))
-        Rating.objects.create(recipe=self.recipe2, user=self.user1, stars=5, created_at=utc_now() - timedelta(days=3))
-        Rating.objects.create(recipe=self.recipe2, user=self.user2, stars=4, created_at=utc_now() - timedelta(days=5))
-        Rating.objects.create(recipe=self.recipe2, user=self.user3, stars=1, created_at=utc_now() - timedelta(days=11))
-        Rating.objects.create(recipe=self.recipe3, user=self.user1, stars=5, created_at=utc_now() - timedelta(days=1))
-        Rating.objects.create(recipe=self.recipe3, user=self.user2, stars=4, created_at=utc_now() - timedelta(days=8))
-        Rating.objects.create(recipe=self.recipe3, user=self.user3, stars=2, created_at=utc_now() - timedelta(days=10))
-        Rating.objects.create(recipe=self.recipe3, user=self.user4, stars=5, created_at=utc_now() - timedelta(days=9))
+        Rating.objects.create(
+            recipe=self.recipe1, user=self.user1, stars=2, created_at=timezone.now() - timedelta(days=3)
+        )
+        Rating.objects.create(
+            recipe=self.recipe1, user=self.user2, stars=5, created_at=timezone.now() - timedelta(days=4)
+        )
+        Rating.objects.create(
+            recipe=self.recipe1, user=self.user3, stars=4, created_at=timezone.now() - timedelta(days=9)
+        )
+        Rating.objects.create(
+            recipe=self.recipe2, user=self.user1, stars=5, created_at=timezone.now() - timedelta(days=3)
+        )
+        Rating.objects.create(
+            recipe=self.recipe2, user=self.user2, stars=4, created_at=timezone.now() - timedelta(days=5)
+        )
+        Rating.objects.create(
+            recipe=self.recipe2, user=self.user3, stars=1, created_at=timezone.now() - timedelta(days=11)
+        )
+        Rating.objects.create(
+            recipe=self.recipe3, user=self.user1, stars=5, created_at=timezone.now() - timedelta(days=1)
+        )
+        Rating.objects.create(
+            recipe=self.recipe3, user=self.user2, stars=4, created_at=timezone.now() - timedelta(days=8)
+        )
+        Rating.objects.create(
+            recipe=self.recipe3, user=self.user3, stars=2, created_at=timezone.now() - timedelta(days=10)
+        )
+        Rating.objects.create(
+            recipe=self.recipe3, user=self.user4, stars=5, created_at=timezone.now() - timedelta(days=9)
+        )
         self.qryset = Recipe.objects.all()
 
     def test_order_by_simple_fields(self):
@@ -463,7 +483,7 @@ class TestSecurity(APITestCase):
         self.assertEqual(payload['id'], self.user.pk)
         self.assertEqual(payload['di'], self.user.details_iteration)
         self.assertTrue('exp' in payload)
-        self.assertGreater(payload['exp'], utc_now().timestamp())
+        self.assertGreater(payload['exp'], timezone.now().timestamp())
 
     def test_check_password(self):
         self.assertTrue(Security.check_password(self.user, 'password123'))
@@ -500,7 +520,7 @@ class TestSecurity(APITestCase):
 
     def test_authenticate_user_details_changed(self):
         token = jwt.encode(
-            {'id': self.user.pk, 'di': self.user.details_iteration + 1, 'exp': utc_now() + timedelta(days=7)},
+            {'id': self.user.pk, 'di': self.user.details_iteration + 1, 'exp': timezone.now() + timedelta(days=7)},
             settings.SECRET_KEY,
             algorithm='HS256',
         )
@@ -618,10 +638,10 @@ class TestVerification(APITestCase):
         self.user.refresh_from_db()
         self.assertIsNotNone(self.user.vcode)
         self.assertIsNotNone(self.user.vcode_expiry)
-        self.assertGreater(self.user.vcode_expiry, utc_now())
+        self.assertGreater(self.user.vcode_expiry, timezone.now())
         self.assertIsNotNone(self.user.pcode)
         self.assertIsNotNone(self.user.pcode_expiry)
-        self.assertGreater(self.user.pcode_expiry, utc_now())
+        self.assertGreater(self.user.pcode_expiry, timezone.now())
         email_record_count = EmailRecord.objects.filter(user=self.user).count()
         self.assertEqual(email_record_count, 2)
         self.assertEqual(len(mail.outbox), 2)
@@ -637,8 +657,8 @@ class TestVerification(APITestCase):
     def test_verify_valid_code(self):
         self.user.vcode = django_crypto.get_random_string(length=25)
         self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
-        self.user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.vcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.pcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         self.user.save()
         self.assertTrue(Verification.Email.verify(self.user, self.user.vcode))
         self.assertTrue(Verification.PasswordReset.verify(self.user, self.user.pcode))
@@ -646,8 +666,8 @@ class TestVerification(APITestCase):
     def test_verify_invalid_code(self):
         self.user.vcode = django_crypto.get_random_string(length=25)
         self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
-        self.user.pcode_expiry = utc_now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.vcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
+        self.user.pcode_expiry = timezone.now() + timedelta(hours=settings.APP_EMAIL_CODE_LIFETIME_HOURS)
         self.user.save()
         self.assertFalse(Verification.Email.verify(self.user, 'invalid code'))
         self.assertFalse(Verification.PasswordReset.verify(self.user, 'invalid code'))
@@ -655,8 +675,8 @@ class TestVerification(APITestCase):
     def test_verify_expired_code(self):
         self.user.vcode = django_crypto.get_random_string(length=25)
         self.user.pcode = django_crypto.get_random_string(length=25)
-        self.user.vcode_expiry = utc_now() - timedelta(hours=1)
-        self.user.pcode_expiry = utc_now() - timedelta(hours=1)
+        self.user.vcode_expiry = timezone.now() - timedelta(hours=1)
+        self.user.pcode_expiry = timezone.now() - timedelta(hours=1)
         self.user.save()
         self.assertFalse(Verification.Email.verify(self.user, self.user.vcode))
         self.assertFalse(Verification.Email.verify(self.user, self.user.pcode))

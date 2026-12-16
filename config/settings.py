@@ -26,7 +26,7 @@ if not SECRET_KEY:
 APP_ADMIN_CODE = environ.get('APP_ADMIN_CODE') or None
 
 USE_I18N = False
-USE_TZ = False
+USE_TZ = True
 TIME_ZONE = 'UTC'
 
 INSTALLED_APPS = [
@@ -48,11 +48,6 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ],
     'EXCEPTION_HANDLER': 'recipes.utils.exception.handler',
-    # Reject ISO strings with Z or offset suffix to enforce naive-UTC convention.
-    'DATETIME_INPUT_FORMATS': [
-        '%Y-%m-%dT%H:%M:%S',
-        '%Y-%m-%dT%H:%M:%S.%f',
-    ],
 }
 
 AUTH_PASSWORD_VALIDATORS = [

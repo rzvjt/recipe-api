@@ -2,9 +2,9 @@ import re
 from datetime import timedelta
 
 from django.db.models import F, Manager, Q
+from django.utils import timezone
 
 from recipes.models.recipe import SubmitStatuses
-from recipes.models.timestamp import utc_now
 
 
 def search(qryset: Manager, field_names: list[str], search_string: str):
@@ -25,7 +25,7 @@ def order_by(qryset: Manager, vdata, **recent_replace):
     if 'order_by' in vdata:
         order_by = vdata['order_by']
         if 'order_time_window' in vdata:
-            start_dtm = utc_now() - timedelta(days=vdata['order_time_window'])
+            start_dtm = timezone.now() - timedelta(days=vdata['order_time_window'])
             for order_param, replace_data in recent_replace.items():
                 if order_param in order_by or f'-{order_param}' in order_by:
                     rec_param = f'rec_{order_param}'

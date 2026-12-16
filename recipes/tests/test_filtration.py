@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
@@ -9,8 +10,8 @@ import recipes.tests.media_utils as media_utils
 import recipes.utils.security as security
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipePhoto, SubmitStatuses
-from recipes.models.timestamp import utc_now
 from recipes.models.user import User, UserReport
+from recipes.tests.helpers import api_datetime
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -33,7 +34,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=60,
             calories=300,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe2 = Recipe.objects.create(
             user=self.alice,
@@ -42,7 +43,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=30,
             calories=150,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe3 = Recipe.objects.create(
             user=self.alice,
@@ -51,7 +52,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=120,
             calories=200,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe4 = Recipe.objects.create(
             user=self.alice,
@@ -85,7 +86,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=25,
             calories=300,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         Rating.objects.create(user=self.bob, recipe=recipe1, stars=4)
         Rating.objects.create(user=self.bob, recipe=recipe2, stars=3)
@@ -110,7 +111,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=5,
             calories=150,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe3 = Recipe.objects.create(
             user=self.charlie,
@@ -150,7 +151,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=40,
             calories=250,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe3 = Recipe.objects.create(
             user=self.eve,
@@ -159,7 +160,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=15,
             calories=200,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe4 = Recipe.objects.create(
             user=self.eve,
@@ -168,7 +169,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=10,
             calories=150,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         Rating.objects.create(user=self.eve, recipe=recipe1, stars=4)
         Rating.objects.create(user=self.eve, recipe=recipe2, stars=5)
@@ -193,7 +194,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=20,
             calories=200,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         Rating.objects.create(user=self.frank, recipe=recipe1, stars=1)
         Rating.objects.create(user=self.frank, recipe=recipe2, stars=3)
@@ -234,7 +235,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=90,
             calories=400,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         Rating.objects.create(user=self.henry, recipe=recipe1, stars=4)
 
@@ -269,7 +270,7 @@ class TestUserFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=15,
             calories=150,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         Rating.objects.create(user=self.jack, recipe=recipe1, stars=4)
         Rating.objects.create(user=self.jack, recipe=recipe2, stars=5)
@@ -293,7 +294,7 @@ class TestUserFilter(APITestCase):
             'id': self.grace.pk,
             'name': 'Grace',
             'photo': self.grace.photo.url,
-            'created_at': self.grace.created_at.isoformat(),
+            'created_at': api_datetime(self.grace.created_at),
             'rating_count': 2,
             'recipe_count': 2,
             'avg_rating': 5.0,
@@ -400,7 +401,7 @@ class TestCategoryFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=90,
             calories=600,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe2.categories.add(self.main_courses)
         recipe2.save()
@@ -411,7 +412,7 @@ class TestCategoryFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=120,
             calories=450,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe3.categories.add(self.main_courses)
         recipe3.save()
@@ -429,7 +430,7 @@ class TestCategoryFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=90,
             calories=500,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe1.categories.add(self.desserts)
         recipe1.save()
@@ -443,7 +444,7 @@ class TestCategoryFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=20,
             calories=300,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe1.categories.add(self.salads)
         recipe1.save()
@@ -454,7 +455,7 @@ class TestCategoryFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=15,
             calories=250,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         recipe2.categories.add(self.salads)
         recipe2.save()
@@ -539,7 +540,7 @@ class TestIngredientFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=60,
             calories=400,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         self.recipe3 = Recipe.objects.create(
             user=self.other_user,
@@ -556,7 +557,7 @@ class TestIngredientFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=60,
             calories=400,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
 
         """ Ingredient 1: Tomato, used in 1 recipe (1 new) (1 test_user), owned """
@@ -676,13 +677,13 @@ class TestRatingFilter(APITestCase):
             stars=5,
             content='Great pancakes, very fluffy and tasty!',
             photo=media_utils.generate_test_image(),
-            created_at=utc_now() - timedelta(days=2),
+            created_at=timezone.now() - timedelta(days=2),
         )
         self.rating1.liked_by.add(self.user1, self.user2, self.user3, self.user4)
 
         """ Rating 2: 4 stars, no content, no photo, by 3, 0 likes """
         self.rating2 = Rating.objects.create(
-            user=self.user3, recipe=self.recipe1, stars=4, created_at=utc_now() - timedelta(days=4)
+            user=self.user3, recipe=self.recipe1, stars=4, created_at=timezone.now() - timedelta(days=4)
         )
 
         """ Rating 3: 3 stars, content with 'good', no photo, by 4, 1 like (1) """
@@ -691,7 +692,7 @@ class TestRatingFilter(APITestCase):
             recipe=self.recipe1,
             stars=3,
             content='Good, but could use more flavor.',
-            created_at=utc_now() - timedelta(days=6),
+            created_at=timezone.now() - timedelta(days=6),
         )
         self.rating3.liked_by.add(self.user1)
 
@@ -702,7 +703,7 @@ class TestRatingFilter(APITestCase):
             stars=5,
             content='Excellent recipe, a hit with the family.',
             photo=media_utils.generate_test_image(),
-            created_at=utc_now() - timedelta(days=8),
+            created_at=timezone.now() - timedelta(days=8),
         )
         self.rating4.liked_by.add(self.user2, self.user3)
 
@@ -713,7 +714,7 @@ class TestRatingFilter(APITestCase):
             stars=4,
             content='Great smoothie, very refreshing!',
             photo=media_utils.generate_test_image(),
-            created_at=utc_now() - timedelta(days=3),
+            created_at=timezone.now() - timedelta(days=3),
         )
         self.rating5.liked_by.add(self.user2, self.user3, self.user4)
 
@@ -723,12 +724,12 @@ class TestRatingFilter(APITestCase):
             recipe=self.recipe2,
             stars=2,
             content='Decent taste, but not my favorite.',
-            created_at=utc_now() - timedelta(days=5),
+            created_at=timezone.now() - timedelta(days=5),
         )
 
         """ Rating 7: 3 stars, no content, no photo, by 2, 2 likes (1, 4) """
         self.rating7 = Rating.objects.create(
-            user=self.user2, recipe=self.recipe2, stars=3, created_at=utc_now() - timedelta(days=7)
+            user=self.user2, recipe=self.recipe2, stars=3, created_at=timezone.now() - timedelta(days=7)
         )
         self.rating7.liked_by.add(self.user1, self.user4)
 
@@ -739,7 +740,7 @@ class TestRatingFilter(APITestCase):
             stars=4,
             content='Great smoothie, very healthy!',
             photo=media_utils.generate_test_image(),
-            created_at=utc_now() - timedelta(days=9),
+            created_at=timezone.now() - timedelta(days=9),
         )
         self.rating8.liked_by.add(self.user1, self.user2, self.user3)
 
@@ -758,7 +759,7 @@ class TestRatingFilter(APITestCase):
             'photo': self.rating1.photo.url,
             'stars': 5,
             'content': self.rating1.content,
-            'created_at': self.rating1.created_at.isoformat(),
+            'created_at': api_datetime(self.rating1.created_at),
             'edited_at': None,
             'like_count': 4,
             'liked': True,
@@ -769,13 +770,13 @@ class TestRatingFilter(APITestCase):
                     'id': self.rating1.recipe.user.pk,
                     'photo': None,
                     'name': 'User One',
-                    'created_at': self.rating1.recipe.user.created_at.isoformat(),
+                    'created_at': api_datetime(self.rating1.recipe.user.created_at),
                 },
                 'name': 'Pancakes',
                 'title': 'Fluffy Pancakes',
                 'prep_time': 20,
                 'calories': 300,
-                'created_at': self.rating1.recipe.created_at.isoformat(),
+                'created_at': api_datetime(self.rating1.recipe.created_at),
             },
         }
         self.assertEqual(response.data['results'][0], expected_result)
@@ -801,7 +802,7 @@ class TestRatingFilter(APITestCase):
             'id': self.user2.pk,
             'photo': None,
             'name': 'User Two',
-            'created_at': self.user2.created_at.isoformat(),
+            'created_at': api_datetime(self.user2.created_at),
         }
         self.assertEqual(response.data['results'][1]['user'], expected_user)
 
@@ -884,7 +885,7 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=110,
             calories=290,
-            created_at=utc_now() - timedelta(days=2),
+            created_at=timezone.now() - timedelta(days=2),
         )
         self.recipe1.favoured_by.add(self.test_user)
         self.recipe1.categories.add(self.category1, self.category2, self.category3)
@@ -893,7 +894,9 @@ class TestRecipeFilter(APITestCase):
         RecipeIngredient.objects.create(recipe=self.recipe1, ingredient=self.ingredient1, amount=50)
         RecipeIngredient.objects.create(recipe=self.recipe1, ingredient=self.ingredient4, amount=20)
         Rating.objects.create(user=self.user2, recipe=self.recipe1, stars=4)
-        Rating.objects.create(user=self.user3, recipe=self.recipe1, stars=5, created_at=utc_now() - timedelta(days=10))
+        Rating.objects.create(
+            user=self.user3, recipe=self.recipe1, stars=5, created_at=timezone.now() - timedelta(days=10)
+        )
 
         """ Recipe 2 (Delicious) by test_user: 0 ratings,
             3 categories (2, 6), 2 ingredients (5, 2), DENIED """
@@ -905,7 +908,7 @@ class TestRecipeFilter(APITestCase):
             deny_message='This Recipe is denied',
             prep_time=30,
             calories=250,
-            created_at=utc_now() - timedelta(days=1),
+            created_at=timezone.now() - timedelta(days=1),
         )
         self.recipe2.categories.add(self.category2, self.category6)
         RecipeIngredient.objects.create(recipe=self.recipe2, ingredient=self.ingredient5, amount=200)
@@ -920,14 +923,20 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=60,
             calories=400,
-            created_at=utc_now() - timedelta(days=10),
+            created_at=timezone.now() - timedelta(days=10),
         )
         self.recipe3.categories.add(self.category4)
         RecipeIngredient.objects.create(recipe=self.recipe3, ingredient=self.ingredient1, amount=100)
         RecipeIngredient.objects.create(recipe=self.recipe3, ingredient=self.ingredient4, amount=50)
-        Rating.objects.create(user=self.user1, recipe=self.recipe3, stars=3, created_at=utc_now() - timedelta(days=10))
-        Rating.objects.create(user=self.user3, recipe=self.recipe3, stars=2, created_at=utc_now() - timedelta(days=9))
-        Rating.objects.create(user=self.user2, recipe=self.recipe3, stars=4, created_at=utc_now() - timedelta(days=8))
+        Rating.objects.create(
+            user=self.user1, recipe=self.recipe3, stars=3, created_at=timezone.now() - timedelta(days=10)
+        )
+        Rating.objects.create(
+            user=self.user3, recipe=self.recipe3, stars=2, created_at=timezone.now() - timedelta(days=9)
+        )
+        Rating.objects.create(
+            user=self.user2, recipe=self.recipe3, stars=4, created_at=timezone.now() - timedelta(days=8)
+        )
         self.recipe3.favoured_by.add(self.test_user)
 
         """ Recipe 4 (Delicious) by user1: 1 ratings (1 new) 1.0,
@@ -939,7 +948,7 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=20,
             calories=200,
-            created_at=utc_now() - timedelta(days=2),
+            created_at=timezone.now() - timedelta(days=2),
         )
         self.recipe4.categories.add(self.category1, self.category6)
         RecipeIngredient.objects.create(recipe=self.recipe4, ingredient=self.ingredient1, amount=50)
@@ -956,7 +965,7 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=50,
             calories=350,
-            created_at=utc_now() - timedelta(days=5),
+            created_at=timezone.now() - timedelta(days=5),
         )
         self.recipe5.categories.add(self.category1)
         RecipeIngredient.objects.create(recipe=self.recipe5, ingredient=self.ingredient6, amount=70)
@@ -971,7 +980,7 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.ACCEPTED,
             prep_time=40,
             calories=280,
-            created_at=utc_now() - timedelta(days=7),
+            created_at=timezone.now() - timedelta(days=7),
         )
         self.recipe6.categories.add(self.category1, self.category3)
         RecipeIngredient.objects.create(recipe=self.recipe6, ingredient=self.ingredient3, amount=50)
@@ -990,7 +999,7 @@ class TestRecipeFilter(APITestCase):
             submit_status=SubmitStatuses.SUBMITTED,
             prep_time=40,
             calories=280,
-            created_at=utc_now() - timedelta(days=17),
+            created_at=timezone.now() - timedelta(days=17),
         )
         self.recipe7.categories.add(self.category5)
         RecipeIngredient.objects.create(recipe=self.recipe7, ingredient=self.ingredient1, amount=115)
@@ -1016,7 +1025,7 @@ class TestRecipeFilter(APITestCase):
             'name': 'Recipe 1',
             'title': 'Great Recipe 1',
             'photo': RecipePhoto.objects.filter(recipe=self.recipe1, number=1).first().photo.url,
-            'created_at': self.recipe1.created_at.isoformat(),
+            'created_at': api_datetime(self.recipe1.created_at),
             'deny_message': None,
             'favoured': True,
             'prep_time': 110,
@@ -1025,7 +1034,7 @@ class TestRecipeFilter(APITestCase):
             'avg_rating': 4.5,
             'submit_status': 'ACCEPTED',
             'user': {
-                'created_at': self.test_user.created_at.isoformat(),
+                'created_at': api_datetime(self.test_user.created_at),
                 'id': self.test_user.pk,
                 'name': 'Test User',
                 'photo': None,

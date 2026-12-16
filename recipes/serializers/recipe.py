@@ -12,6 +12,7 @@ from django.db.models import (
     Value,
 )
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.request import Request
 
@@ -22,7 +23,6 @@ import recipes.utils.validation as validation
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from recipes.models.recipe import SubmitStatuses as Statuses
-from recipes.models.timestamp import utc_now
 from recipes.models.user import User
 
 
@@ -432,7 +432,7 @@ class RatingUpdateSerializer(serializers.ModelSerializer):
         return validation.photo(value)
 
     def update(self, instance: Rating, validated_data):
-        instance.edited_at = utc_now()
+        instance.edited_at = timezone.now()
         return super().update(instance, validated_data)
 
 

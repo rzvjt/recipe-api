@@ -45,9 +45,11 @@ API is available at `http://localhost:8000/`. Media files served from `/media/` 
 ### Local dev without Docker
 
 ```bash
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+export APP_DEBUG=true   # allows running without APP_SECRET_KEY; never in production
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py runserver
 ```
 
 Falls back to SQLite when `DATABASE_URL` is unset.
@@ -122,7 +124,7 @@ curl -X POST http://localhost:8000/rating/3 \
 
 ### Date/time convention
 
-The API uses **naive UTC** datetimes throughout — both inputs and outputs are ISO 8601 without timezone suffix (e.g. `2023-07-11T14:30:00`). Inputs with `Z` or numeric offsets are rejected. Clients are expected to normalize to UTC before sending.
+Datetimes are ISO 8601 in UTC with a `Z` suffix (e.g. `2023-07-11T14:30:00.123456Z`).
 
 
 ## Error responses

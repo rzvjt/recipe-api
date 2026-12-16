@@ -2,6 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
@@ -17,8 +18,8 @@ from recipes.models.recipe import (
     RecipePhoto,
     SubmitStatuses,
 )
-from recipes.models.timestamp import utc_now
 from recipes.models.user import User
+from recipes.tests.helpers import api_datetime
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -1013,13 +1014,13 @@ class TestRecipeDetail(APITestCase):
                     'id': self.user.pk,
                     'photo': None,
                     'name': 'Regular User',
-                    'created_at': self.user.created_at.isoformat(),
+                    'created_at': api_datetime(self.user.created_at),
                 },
                 'name': 'Test Recipe',
                 'title': 'Test Recipe Title',
                 'prep_time': 30,
                 'calories': 200,
-                'created_at': self.recipe.created_at.isoformat(),
+                'created_at': api_datetime(self.recipe.created_at),
                 'submit_status': 'ACCEPTED',
                 'deny_message': None,
                 'rating_count': 2,
@@ -1177,7 +1178,7 @@ class TestRatingCUD(APITestCase):
         self.assertEqual(rating.stars, 5)
         self.assertEqual(rating.content, 'Updated review!')
         self.assertIsNotNone(rating.edited_at)
-        self.assertAlmostEqual(rating.edited_at, utc_now(), delta=timedelta(seconds=1))
+        self.assertAlmostEqual(rating.edited_at, timezone.now(), delta=timedelta(seconds=1))
 
     def test_delete_rating_successful(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')

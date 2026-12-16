@@ -4,9 +4,9 @@ import jwt
 from django.conf import settings
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.http import HttpRequest
+from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
 
-from recipes.models.timestamp import utc_now
 from recipes.models.user import User
 from recipes.utils.exception import BannedException
 
@@ -15,7 +15,7 @@ def generate_token(user: User, issue_for_days: int | None = None):
     if issue_for_days is None:
         issue_for_days = settings.APP_TOKEN_LIFETIME_DAYS
     token = jwt.encode(
-        {'id': user.pk, 'di': user.details_iteration, 'exp': utc_now() + timedelta(days=issue_for_days)},
+        {'id': user.pk, 'di': user.details_iteration, 'exp': timezone.now() + timedelta(days=issue_for_days)},
         settings.SECRET_KEY,
         algorithm='HS256',
     )

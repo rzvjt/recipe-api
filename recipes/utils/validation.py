@@ -1,10 +1,10 @@
 from datetime import timedelta
 
 from django.core.files.uploadedfile import UploadedFile
+from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
-from recipes.models.timestamp import utc_now
 from recipes.utils.exception import VerificationException
 
 
@@ -34,5 +34,5 @@ def serializer(ser: serializers.Serializer):
 
 
 def is_limited(user, type, limit):
-    start_date = utc_now() - timedelta(hours=limit[1])
+    start_date = timezone.now() - timedelta(hours=limit[1])
     return type.objects.filter(user=user, created_at__gte=start_date).count() >= limit[0]

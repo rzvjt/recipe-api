@@ -8,6 +8,7 @@ import recipes.tests.media_utils as media_utils
 import recipes.utils.security as security
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User, UserReport
+from recipes.tests.helpers import api_datetime
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -308,7 +309,7 @@ class TestUserDetail(APITestCase):
             'id': self.regular_user.pk,
             'photo': self.regular_user.photo.url,
             'name': self.regular_user.name,
-            'created_at': self.regular_user.created_at.isoformat(),
+            'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
             'rating_count': 2,
             'recipe_count': 2,
@@ -324,7 +325,7 @@ class TestUserDetail(APITestCase):
             'id': self.regular_user.pk,
             'photo': self.regular_user.photo.url,
             'name': self.regular_user.name,
-            'created_at': self.regular_user.created_at.isoformat(),
+            'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
             'email': self.regular_user.email,
             'moderator': self.regular_user.moderator,
@@ -379,7 +380,7 @@ class TestUserSelfDetail(APITestCase):
             'id': self.regular_user.pk,
             'photo': self.regular_user.photo.url,
             'name': self.regular_user.name,
-            'created_at': self.regular_user.created_at.isoformat(),
+            'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
             'email': self.regular_user.email,
             'moderator': self.regular_user.moderator,
@@ -389,6 +390,7 @@ class TestUserSelfDetail(APITestCase):
             'verified': False,
         }
         self.assertEqual(response.data, expected_data)
+        self.assertRegex(response.data['created_at'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$')
 
     def test_self_detail_verified_user(self):
         self.regular_user.vcode = None

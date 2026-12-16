@@ -2,12 +2,12 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
 import recipes.utils.security as security
-from recipes.models.timestamp import utc_now
 from recipes.models.user import EmailRecord, User
 
 
@@ -152,7 +152,7 @@ class TestVerification(APITestCase):
         self.user = User(email='test@example.com', name='Test User')
         security.set_password(self.user, 'testpassword')
         self.user.vcode = 'verification_code'
-        self.user.vcode_expiry = utc_now() + timedelta(hours=1)
+        self.user.vcode_expiry = timezone.now() + timedelta(hours=1)
         self.user.save()
         self.token = security.generate_token(self.user)
 
@@ -221,7 +221,7 @@ class TestPasswordReset(APITestCase):
         self.user = User(email='test@example.com', name='Test User')
         security.set_password(self.user, 'testpassword')
         self.user.pcode = 'password_reset_code'
-        self.user.pcode_expiry = utc_now() + timedelta(hours=1)
+        self.user.pcode_expiry = timezone.now() + timedelta(hours=1)
         self.user.save()
 
     def test_send_password_reset_email(self):
