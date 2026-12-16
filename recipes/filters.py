@@ -3,14 +3,14 @@ from datetime import timedelta
 
 import django_filters
 from django import forms
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 
 import recipes.queries as queries
 from recipes.models.categorical import Category, Ingredient, UserIngredient
-from recipes.models.recipe import Recipe, SubmitStatuses
+from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User
 from recipes.permissions import is_admin, is_moderator
 
@@ -218,3 +218,31 @@ class RecipeFilterSet(_PersonalFilterSet):
         if not value or self.user() is None:
             return queryset
         return queryset.filter(~Exists(queries.missing_ingredients(OuterRef('pk'), self.user(), self.servings_value())))
+
+
+class RatingFilterSet(_PersonalFilterSet):
+    recipe = IntegerFilter(field_name='recipe')
+    user = IntegerFilter(field_name='user')
+    liked = django_filters.BooleanFilter(method='filter_liked')
+    has_content = django_filters.BooleanFilter(method='filter_has_content')
+
+    class Meta:
+        model = Rating
+        fields = []
+
+    def filter_queryset(self, queryset):
+        # Star-only ratings are left out unless asked for with ?has_content=false.
+        if self.form.cleaned_data.get('has_content') is None:
+            queryset = self.filter_has_content(queryset, 'has_content', True)
+        return super().filter_queryset(queryset)
+
+    def filter_liked(self, queryset, name, value):
+        if value is None or self.user() is None:
+            return queryset
+        return queryset.filter(liked=value)  # annotated by queries.rating_stats
+
+    def filter_has_content(self, queryset, name, value):
+        """true: ratings with text or a photo; false: all of them."""
+        if not value:
+            return queryset
+        return queryset.filter(Q(content__isnull=False) & ~Q(content='') | Q(photo__isnull=False) & ~Q(photo=''))

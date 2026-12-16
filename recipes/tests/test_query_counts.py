@@ -1,5 +1,3 @@
-from unittest import expectedFailure
-
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -15,9 +13,8 @@ class TestListQueryCounts(APITestCase):
     """
     The number of queries a list endpoint runs must not grow with the number of rows it returns.
 
-    The rating test is expected to fail until 4.7 fixes the per-row lookups in the rating list
-    (measured when added: 8 queries for 1 row vs 53 for 10). When it starts passing, unittest
-    reports an unexpected success and the run fails: remove @expectedFailure.
+    Before the viewsets, both grew per row: recipes ran 6 queries for 1 row and 33 for 10,
+    ratings 8 and 53.
     """
 
     def setUp(self):
@@ -57,6 +54,5 @@ class TestListQueryCounts(APITestCase):
     def test_recipe_list(self):
         self.assert_constant_queries('/recipes/')
 
-    @expectedFailure
-    def test_rating_filter(self):
-        self.assert_constant_queries('/rating/filter/paged')
+    def test_rating_list(self):
+        self.assert_constant_queries('/ratings/')

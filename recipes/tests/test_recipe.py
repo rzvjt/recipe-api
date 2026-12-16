@@ -1191,7 +1191,10 @@ class TestRatingCUD(APITestCase):
     def test_create_rating_successful(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
-            f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
+            '/ratings/',
+            data={'recipe': self.recipe.pk, 'stars': 4, 'content': 'Great recipe!'},
+            format='json',
+            **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn('id', response.data)
@@ -1205,7 +1208,10 @@ class TestRatingCUD(APITestCase):
     def test_create_rating_limit_exceeded(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
-            f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
+            '/ratings/',
+            data={'recipe': self.recipe.pk, 'stars': 4, 'content': 'Great recipe!'},
+            format='json',
+            **headers,
         )
         assert_quota_exceeded(self, response, limit=0, hours=24)
 
@@ -1213,7 +1219,10 @@ class TestRatingCUD(APITestCase):
         Rating.objects.create(user=self.user, recipe=self.recipe, stars=5, content='Already rated!')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
-            f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
+            '/ratings/',
+            data={'recipe': self.recipe.pk, 'stars': 4, 'content': 'Great recipe!'},
+            format='json',
+            **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'non_field_errors': ['recipe already rated.']})
@@ -1221,8 +1230,8 @@ class TestRatingCUD(APITestCase):
     def test_update_rating_successful(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        response: Response = self.client.put(
-            f'/rating/{rating.pk}', data={'stars': 5, 'content': 'Updated review!'}, format='json', **headers
+        response: Response = self.client.patch(
+            f'/ratings/{rating.pk}/', data={'stars': 5, 'content': 'Updated review!'}, format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         rating.refresh_from_db()
@@ -1234,7 +1243,7 @@ class TestRatingCUD(APITestCase):
     def test_delete_rating_successful(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        response: Response = self.client.delete(f'/rating/{rating.pk}', format='json', **headers)
+        response: Response = self.client.delete(f'/ratings/{rating.pk}/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Rating.objects.filter(pk=rating.pk).exists())
 
@@ -1243,7 +1252,10 @@ class TestRatingCUD(APITestCase):
         self.user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         response: Response = self.client.post(
-            f'/rating/{self.recipe.pk}', data={'stars': 4, 'content': 'Great recipe!'}, format='json', **headers
+            '/ratings/',
+            data={'recipe': self.recipe.pk, 'stars': 4, 'content': 'Great recipe!'},
+            format='json',
+            **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(Rating.objects.filter(recipe=self.recipe, user=self.user).exists())
@@ -1251,8 +1263,8 @@ class TestRatingCUD(APITestCase):
     def test_update_rating_unauthorized(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.other_user_token}'}
-        response: Response = self.client.put(
-            f'/rating/{rating.pk}', data={'stars': 5, 'content': 'Unauthorized update!'}, format='json', **headers
+        response: Response = self.client.patch(
+            f'/ratings/{rating.pk}/', data={'stars': 5, 'content': 'Unauthorized update!'}, format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         rating.refresh_from_db()
@@ -1263,7 +1275,7 @@ class TestRatingCUD(APITestCase):
     def test_delete_rating_unauthorized(self):
         rating = Rating.objects.create(user=self.user, recipe=self.recipe, stars=4, content='Great recipe!')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.other_user_token}'}
-        response: Response = self.client.delete(f'/rating/{rating.pk}', format='json', **headers)
+        response: Response = self.client.delete(f'/ratings/{rating.pk}/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(Rating.objects.filter(pk=rating.pk).exists())
 
@@ -1287,30 +1299,33 @@ class TestRatingLike(APITestCase):
     def tearDown(self):
         media_utils.delete_test_media()
 
+    def like(self, method, rating_id=None, **headers):
+        url = f'/ratings/{rating_id or self.rating.pk}/like/'
+        headers = headers or {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
+        return getattr(self.client, method)(url, format='json', **headers)
+
     def test_add_rating_to_liked(self):
-        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        response: Response = self.client.post(f'/rating/change-liked/{self.rating.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        for _ in range(2):  # idempotent
+            self.assertEqual(self.like('put').status_code, status.HTTP_204_NO_CONTENT)
         self.assertTrue(self.rating.liked_by.filter(pk=self.user.pk).exists())
 
     def test_remove_rating_from_liked(self):
         self.rating.liked_by.add(self.user)
-        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        response: Response = self.client.post(f'/rating/change-liked/{self.rating.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.like('delete').status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(self.rating.liked_by.filter(pk=self.user.pk).exists())
 
     def test_like_non_existent_rating(self):
-        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        response: Response = self.client.post('/rating/change-liked/999', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.like('put', 999).status_code, status.HTTP_404_NOT_FOUND)
+        self.rating.liked_by.add(self.user)
         self.recipe.submit_status = SubmitStatuses.UNSUBMITTED
         self.recipe.save()
-        response: Response = self.client.post(f'/rating/change-liked/{self.rating.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.like('put').status_code, status.HTTP_404_NOT_FOUND)
+        # The like can still be taken back.
+        self.assertEqual(self.like('delete').status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(self.rating.liked_by.exists())
 
     def test_like_rating_unauthorized(self):
-        response: Response = self.client.post(f'/rating/change-liked/{self.rating.pk}', format='json')
+        response: Response = self.client.put(f'/ratings/{self.rating.pk}/like/', format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
@@ -1474,3 +1489,84 @@ class TestRecipeBehaviour(APITestCase):
             RecipeIngredient.objects.create(recipe=recipe, ingredient=other, amount=1)
             recipe.categories.add(Category.objects.create(name=f'Category {number}', photo='category/x.jpg'))
         self.assertEqual(queries(), before)
+
+
+@override_settings(STORAGES=media_utils.TEST_STORAGES)
+@override_settings(MEDIA_ROOT=media_utils.TEST_MEDIA_ROOT)
+class TestRatingBehaviour(APITestCase):
+    def setUp(self):
+        self.author = User.objects.create(email='author@example.com', name='Author', email_verified_at=timezone.now())
+        self.rater = User.objects.create(email='rater@example.com', name='Rater', email_verified_at=timezone.now())
+        self.headers = {'HTTP_AUTHORIZATION': f'Bearer {security.generate_token(self.rater)}'}
+        self.recipe = Recipe.objects.create(
+            user=self.author,
+            name='Recipe',
+            title='A recipe title',
+            prep_time=10,
+            calories=100,
+            submit_status=SubmitStatuses.ACCEPTED,
+        )
+        self.photo = RecipePhoto.objects.create(recipe=self.recipe, photo=media_utils.generate_test_image(), number=1)
+
+    def tearDown(self):
+        media_utils.delete_test_media()
+
+    def rate(self, **data):
+        return self.client.post(
+            '/ratings/', {'recipe': self.recipe.pk, 'stars': 4, **data}, format='json', **self.headers
+        )
+
+    def test_create_returns_the_rating(self):
+        response: Response = self.rate(content='Lovely and simple.')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['user']['id'], self.rater.pk)
+        self.assertEqual(response.data['recipe']['id'], self.recipe.pk)
+        self.assertEqual(response.data['recipe']['photo'], api_url(self.photo.photo.url))
+        self.assertEqual(response.data['like_count'], 0)
+        self.assertFalse(response.data['liked'])
+
+    def test_only_published_recipes_can_be_rated(self):
+        self.recipe.submit_status = SubmitStatuses.SUBMITTED
+        self.recipe.save()
+        response: Response = self.rate()
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('recipe', response.data)
+
+    def test_stars_are_zero_to_five(self):
+        self.assertEqual(self.rate(stars=6).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.rate(stars=-1).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.rate(stars=0).status_code, status.HTTP_201_CREATED)
+
+    def test_rating_stays_on_its_recipe(self):
+        rating = Rating.objects.create(user=self.rater, recipe=self.recipe, stars=3)
+        other = Recipe.objects.create(
+            user=self.author, name='Other', title='Another recipe', prep_time=1, calories=1, submit_status='ACCEPTED'
+        )
+        response: Response = self.client.patch(
+            f'/ratings/{rating.pk}/', {'recipe': other.pk, 'stars': 5}, format='json', **self.headers
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        rating.refresh_from_db()
+        self.assertEqual((rating.recipe_id, rating.stars), (self.recipe.pk, 5))
+
+    def test_author_can_still_edit_after_unpublishing(self):
+        rating = Rating.objects.create(user=self.rater, recipe=self.recipe, stars=3)
+        self.recipe.mark_edited()
+        response: Response = self.client.patch(f'/ratings/{rating.pk}/', {'stars': 1}, format='json', **self.headers)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # But nobody can read it while the recipe is unpublished.
+        self.assertEqual(self.client.get(f'/ratings/{rating.pk}/').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_star_only_ratings_are_hidden_by_default(self):
+        star_only = Rating.objects.create(user=self.rater, recipe=self.recipe, stars=3)
+        empty_text = Rating.objects.create(user=self.author, recipe=self.recipe, stars=3, content='')
+        response: Response = self.client.get('/ratings/')
+        self.assertEqual(response.data['count'], 0)
+        response = self.client.get('/ratings/', {'has_content': 'false'})
+        self.assertEqual({row['id'] for row in response.data['results']}, {star_only.pk, empty_text.pk})
+
+    def test_liked_filter_is_ignored_when_anonymous(self):
+        Rating.objects.create(user=self.rater, recipe=self.recipe, stars=3, content='Pretty good overall.')
+        response: Response = self.client.get('/ratings/', {'liked': 'true'})
+        self.assertEqual(response.data['count'], 1)
+        self.assertIsNone(response.data['results'][0]['liked'])

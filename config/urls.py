@@ -16,12 +16,10 @@ router.register('categories', CategoricalViews.CategoryViewSet, basename='catego
 router.register('ingredients', CategoricalViews.IngredientViewSet, basename='ingredient')
 router.register('inventory', CategoricalViews.InventoryViewSet, basename='inventory')
 router.register('recipes', RecipeViews.RecipeViewSet, basename='recipe')
+router.register('ratings', RatingViews.RatingViewSet, basename='rating')
 
 urlpatterns = [
     path('', include(router.urls)),
-    path('rating/<int:id>', RatingViews.RatingView.as_view()),
-    path('rating/change-liked/<int:rating_id>', RatingViews.RatingLikeView.as_view()),
-    path('rating/filter/paged', RatingViews.RatingFilterView.as_view()),
 ]
 
 if not settings.APP_USE_S3:

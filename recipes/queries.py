@@ -162,3 +162,15 @@ def missing_ingredients(recipe, user, servings: int):
     enough = UserIngredient.objects.filter(user=user, ingredient=OuterRef('ingredient'), amount__gte=OuterRef('needed'))
     rows = RecipeIngredient.objects.filter(recipe=recipe).annotate(needed=needed)
     return rows.filter(~Exists(enough))
+
+
+# Ratings.
+
+
+def rating_stats(user=None):
+    liked = (
+        Exists(User.objects.filter(pk=user.pk, liked_ratings=OuterRef('pk')))
+        if user
+        else Value(None, output_field=BooleanField())
+    )
+    return {'like_count': _total(Rating.liked_by.through.objects.filter(rating=OuterRef('pk'))), 'liked': liked}

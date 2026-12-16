@@ -156,113 +156,26 @@ the recipe has no ingredients), `favoured_count`, `categories` `[{id, photo, nam
   applies to `rating_count` and `avg_rating`); `page`, `page_size`.
 
 
-## Rating - /rating/:
+## Ratings - /ratings/
 
-- **Create Rating**: `POST /rating/<recipe_id>`
-    
-    _Roles_: Verified
+Ratings of published recipes; one per user and recipe.
 
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>, // Optional
-      "stars": 5,
-      "content": "I really liked this." // Optional
-    }
-    ```
+| Method & path | Roles | Body | Response |
+| --- | --- | --- | --- |
+| `GET /ratings/` | All | | 200, paginated rating rows |
+| `POST /ratings/` | Verified | `recipe` (id of a published recipe), `stars` (0-5), `content`? (10-500 characters), `photo`? (multipart) | 201, the rating row; 400 if already rated; 429 over the daily quota (15) |
+| `GET /ratings/{id}/` | All | | 200, rating row; 404 while the recipe is unpublished |
+| `PATCH /ratings/{id}/` | Author | any of `stars`, `content`, `photo` | 200, rating row; sets `edited_at` |
+| `DELETE /ratings/{id}/` | Author | | 204 |
+| `PUT /ratings/{id}/like/` | User | | 204 |
+| `DELETE /ratings/{id}/like/` | User | | 204 |
 
-- **Update Rating**: `PUT /rating/<rating_id>`
-    
-    _Roles_: Verified (creator of the rating)
+Authors can still edit or delete their rating while the recipe is unpublished, and a like can always be taken back.
 
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "stars": 1,
-      "content": "I really disliked this."
-    }
-    ```
+**Rating row**: `id`, `photo`, `stars`, `content`, `created_at`, `edited_at` (null until edited), `like_count`,
+`liked` (null when anonymous), `user` `{id, photo, name, created_at}`, `recipe` `{id, photo, user, name, title,
+prep_time, calories, created_at}`.
 
-- **Delete Rating**: `DELETE /rating/<rating_id>`
-    
-    _Roles_: Verified (creator of the rating)
-
-- **Toggle Rating Liked Status**: `POST /rating/change-liked/<rating_id>`
-    
-    - Likes or unlikes rating
-
-    _Roles_: User, Verified, Moderator
-
-- **Filter and Search for Ratings**: `GET /rating/filter/paged`
-
-    - Filters and orders visible ratings by criteria
-    - Receive paginated response
-
-    _Roles_: All
-
-    _Ordering Parameters_:
-    ```json
-    [
-      "like_count",
-      "created_at",
-      "stars"
-    ]
-    ```
-    _Query Parameters_:
-    ```json
-    {
-      "user": 1,
-      "recipe": 44, // Accepted only
-      "liked": false, // False -> All
-      "has_content": true, // False -> All
-      "search_string": "Disliked pizza",
-      "order_by": ["-like_count", "created_at"],
-      "page": 1,
-      "page_size": 25
-    }
-    ```
-    _Response_:
-    ```json
-    {
-      "count": 13, // From all pages
-      "page": 1,
-      "page_size": 25,
-      "results": [
-        {
-          "id": 131,
-          "photo": "URL/to/photo",
-          "stars": 2,
-          "content": "Content",
-          "created_at": "2011-10-05T14:48:00.000Z", 
-          "edited_at": "2017-10-05T14:48:00.000Z", 
-          "like_count": 131, 
-          "liked": false,
-          // If user is not specified:
-          "user": {
-            "id": 2,
-            "photo": "URL/to/photo",
-            "name": "John",
-            "created_at": "2022-05-12T04:00:00Z"
-          },
-          // If recipe is not specified:
-          "recipe": {
-            "id": 2,
-            "photo": "URL/to/photo",
-            "user": {
-              "id": 1,
-              "photo": "URL/to/photo",
-              "name": "Jane",
-              "created_at": "2023-03-11T00:00:00Z"
-            },
-            "name": "Recipe Name",
-            "title": "Recipe Title",
-            "prep_time": 25,
-            "calories": 1240,
-            "created_at": "2023-07-11T00:00:00Z"
-          }
-        },
-        ...
-      ]
-    }
-    ```
+**List query parameters**: `recipe`, `user` (ids); `liked` (`true`/`false`, ignored when anonymous); `has_content`
+(default `true`: only ratings with text or a photo; `false` includes star-only ones); `search` (content);
+`ordering` from `like_count`, `created_at`, `stars`; `page`, `page_size`.

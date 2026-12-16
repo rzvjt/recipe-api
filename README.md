@@ -116,8 +116,9 @@ curl -X GET http://localhost:8000/recipes/23/ \
 
 Rate a recipe:
 ```bash
-curl -X POST http://localhost:8000/rating/3 \
+curl -X POST http://localhost:8000/ratings/ \
     -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+    -F "recipe=3" \
     -F "photo=@path/to/file.jpg" \
     -F "stars=5" \
     -F "content=I really liked this."

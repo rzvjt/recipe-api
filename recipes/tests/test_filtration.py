@@ -787,19 +787,24 @@ class TestRatingFilter(APITestCase):
     def test_recipe_data_filter(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         params = {'user': self.user2.pk, 'has_content': True, 'page': 1, 'page_size': 2}
-        response: Response = self.client.get('/rating/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/ratings/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['page'], 1)
         self.assertEqual(response.data['count'], 1)
         expected_result = {
             'id': self.rating1.pk,
-            'photo': self.rating1.photo.url,
+            'photo': api_url(self.rating1.photo.url),
             'stars': 5,
             'content': self.rating1.content,
             'created_at': api_datetime(self.rating1.created_at),
             'edited_at': None,
             'like_count': 4,
             'liked': True,
+            'user': {
+                'id': self.user2.pk,
+                'photo': None,
+                'name': 'User Two',
+                'created_at': api_datetime(self.user2.created_at),
+            },
             'recipe': {
                 'id': self.rating1.recipe.pk,
                 'photo': None,
@@ -823,17 +828,16 @@ class TestRatingFilter(APITestCase):
         params = {
             'recipe': self.recipe1.pk,
             'liked': True,
-            'order_by': ['created_at', '-like_count', '-stars'],
+            'ordering': 'created_at,-like_count,-stars',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/rating/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/ratings/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 2)
         self.assertEqual(response.data['results'][0]['id'], self.rating3.pk)
         self.assertEqual(response.data['results'][1]['id'], self.rating1.pk)
-        self.assertNotIn('recipe', response.data['results'][0])
-        self.assertNotIn('recipe', response.data['results'][1])
+        self.assertEqual(response.data['results'][0]['recipe']['id'], self.recipe1.pk)
         self.assertEqual(response.data['results'][0]['user']['id'], self.user4.pk)
         expected_user = {
             'id': self.user2.pk,
@@ -847,12 +851,12 @@ class TestRatingFilter(APITestCase):
         headers = {}
         params = {
             'liked': True,
-            'search_string': 'great',
-            'order_by': ['-like_count', '-stars', '-created_at'],
+            'search': 'great',
+            'ordering': '-like_count,-stars,-created_at',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/rating/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/ratings/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 3)
         self.assertEqual(response.data['results'][0]['id'], self.rating1.pk)

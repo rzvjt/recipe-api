@@ -3,125 +3,80 @@ from rest_framework import serializers
 
 import recipes.serializers.user as user_serializers
 import recipes.utils.validation as validation
-from recipes.models.recipe import Rating, Recipe, RecipePhoto
-from recipes.models.recipe import SubmitStatuses as Statuses
-from recipes.models.user import User
+from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 
 
-class RecipeSmallData(serializers.ModelSerializer):
+class RecipeSummarySerializer(serializers.ModelSerializer):
+    """The rated recipe; `photo` is the first of its photos, prefetched in order as `recipephoto`."""
+
     photo = serializers.SerializerMethodField()
-    user = user_serializers.UserSmallData()
+    user = user_serializers.UserSmallData(read_only=True)
 
     class Meta:
         model = Recipe
-        fields = (
-            'id',
-            'photo',
-            'user',
-            'name',
-            'title',
-            'prep_time',
-            'calories',
-            'created_at',
-        )
+        fields = ('id', 'photo', 'user', 'name', 'title', 'prep_time', 'calories', 'created_at')
 
     def get_photo(self, obj: Recipe):
-        recipe_photo = RecipePhoto.objects.filter(recipe=obj).order_by('number').first()
-        return recipe_photo.photo.url if recipe_photo is not None else None
+        photos = obj.recipephoto.all()
+        if not photos:
+            return None
+        request = self.context.get('request')
+        url = photos[0].photo.url
+        return request.build_absolute_uri(url) if request else url
 
 
-class RatingCreateSerializer(serializers.ModelSerializer):
-    recipe = serializers.PrimaryKeyRelatedField(queryset=Recipe.objects.filter(submit_status=Statuses.ACCEPTED))
+class RatingSerializer(serializers.ModelSerializer):
+    """
+    Reads a queryset annotated with queries.rating_stats. Writes take recipe (only on create), stars, content
+    and photo; saved with save(user=...).
+    """
+
+    recipe = serializers.PrimaryKeyRelatedField(
+        queryset=Recipe.objects.filter(submit_status=SubmitStatuses.ACCEPTED), write_only=True
+    )
+    user = user_serializers.UserSmallData(read_only=True)
+    like_count = serializers.IntegerField(read_only=True)
+    liked = serializers.BooleanField(read_only=True, allow_null=True)
 
     class Meta:
         model = Rating
-        fields = ('recipe', 'photo', 'stars', 'content')
+        fields = (
+            'id',
+            'recipe',
+            'photo',
+            'stars',
+            'content',
+            'created_at',
+            'edited_at',
+            'like_count',
+            'liked',
+            'user',
+        )
+        read_only_fields = ('created_at', 'edited_at')
 
-    def __init__(self, *args, user: User, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
-
-    def validate_photo(self, value):
-        return validation.photo(value)
-
-    def validate(self, data):
-        data = super().validate(data)
-        if Rating.objects.filter(user=self.user, recipe=data['recipe']).exists():
-            raise serializers.ValidationError('recipe already rated.')
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['recipe'] = RecipeSummarySerializer(instance.recipe, context=self.context).data
         return data
 
-    def create(self, validated_data: dict):
-        validated_data['user'] = self.user
-        return super().create(validated_data)
-
-
-class RatingUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Rating
-        fields = ('photo', 'stars', 'content')
-
     def validate_photo(self, value):
         return validation.photo(value)
 
+    def validate(self, attrs):
+        user = self.context['request'].user
+        if self.instance is None and Rating.objects.filter(user=user, recipe=attrs['recipe']).exists():
+            raise serializers.ValidationError('recipe already rated.')
+        return attrs
+
+
+class RatingEditSerializer(RatingSerializer):
+    """PATCH: a rating stays on its recipe."""
+
+    recipe = None
+
+    class Meta(RatingSerializer.Meta):
+        fields = tuple(field for field in RatingSerializer.Meta.fields if field != 'recipe')
+
     def update(self, instance: Rating, validated_data):
-        instance.edited_at = timezone.now()
+        validated_data['edited_at'] = timezone.now()
         return super().update(instance, validated_data)
-
-
-class RatingAbstractData(serializers.ModelSerializer):
-    liked = serializers.SerializerMethodField()
-    like_count = serializers.IntegerField()
-
-    def __init__(self, *args, user: User, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
-
-    class Meta:
-        model = Rating
-        fields = ('id', 'photo', 'stars', 'content', 'created_at', 'edited_at', 'like_count', 'liked')
-
-    def get_liked(self, obj: Rating):
-        if isinstance(self.user, User):
-            return obj.liked_by.filter(pk=self.user.pk).exists()
-        return None
-
-
-class RatingRecipeData(RatingAbstractData):
-    user = user_serializers.UserSmallData()
-
-    class Meta:
-        model = Rating
-        fields = RatingAbstractData.Meta.fields + ('user',)
-
-
-class RatingUserData(RatingAbstractData):
-    recipe = RecipeSmallData()
-
-    class Meta:
-        model = Rating
-        fields = RatingAbstractData.Meta.fields + ('recipe',)
-
-
-class RatingData(RatingAbstractData):
-    user = user_serializers.UserSmallData()
-    recipe = RecipeSmallData()
-
-    class Meta:
-        model = Rating
-        fields = RatingAbstractData.Meta.fields + ('user', 'recipe')
-
-
-class RatingFilter(serializers.Serializer):
-    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(banned=False), required=False)
-    recipe = serializers.PrimaryKeyRelatedField(
-        queryset=Recipe.objects.filter(submit_status=Statuses.ACCEPTED), required=False
-    )
-    liked = serializers.BooleanField(default=False)
-    has_content = serializers.BooleanField(default=True)
-    search_string = serializers.CharField(required=False)
-    order_by = serializers.ListField(child=serializers.CharField(), required=False)
-    page = serializers.IntegerField(default=1, min_value=1)
-    page_size = serializers.IntegerField(default=20, min_value=1, max_value=100)
-
-    def validate_order_by(self, value):
-        return validation.order_by(value, ['like_count', 'created_at', 'stars'])
