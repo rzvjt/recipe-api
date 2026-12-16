@@ -1,25 +1,25 @@
-from django.db.models import Avg
 from django.contrib.auth import password_validation
+from django.db.models import Avg
 from rest_framework import serializers
+
 import NorecipesAPIapp.utils.security as security
 import NorecipesAPIapp.utils.validation as validation
 import NorecipesAPIapp.utils.verification as verification
-from NorecipesAPIapp.models.user import User, UserReport
-from NorecipesAPIapp.models.recipe import Recipe, Rating
+from NorecipesAPIapp.models.recipe import Rating, Recipe
 from NorecipesAPIapp.models.recipe import SubmitStatuses as Statuses
-
+from NorecipesAPIapp.models.user import User, UserReport
 
 
 class UserCreateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
-    
+
     class Meta:
         model = User
         fields = ('photo', 'email', 'name', 'about', 'password')
 
     def validate_photo(self, value):
         return validation.photo(value)
-    
+
     def validate_password(self, value):
         password_validation.validate_password(value)
         return value
@@ -51,11 +51,11 @@ class ReportSerializer(serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         self.user = user
         self.reported = reported
-    
+
     def validate(self, data):
         data = super().validate(data)
         if UserReport.objects.filter(user=self.user, reported=self.reported).exists():
-            raise serializers.ValidationError("user already reported.")
+            raise serializers.ValidationError('user already reported.')
         return data
 
     def create(self, validated_data):
@@ -96,15 +96,15 @@ class UserData(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = UserFilterData.Meta.fields + ('about',)
-    
+
     def get_rating_count(self, obj: User):
         return Rating.objects.filter(recipe__user=obj).count()
 
     def get_recipe_count(self, obj: User):
         return Recipe.objects.filter(user=obj, submit_status=Statuses.ACCEPTED).count()
-    
+
     def get_avg_rating(self, obj: User):
-        return Rating.objects.filter(recipe__user=obj).aggregate(Avg('stars'))['stars__avg'] or 0 
+        return Rating.objects.filter(recipe__user=obj).aggregate(Avg('stars'))['stars__avg'] or 0
 
 
 class UserModeratorData(UserData):
@@ -112,7 +112,11 @@ class UserModeratorData(UserData):
 
     class Meta:
         model = User
-        fields = UserData.Meta.fields + ('email', 'moderator', 'report_count',)
+        fields = UserData.Meta.fields + (
+            'email',
+            'moderator',
+            'report_count',
+        )
 
     def get_report_count(self, obj: User):
         return UserReport.objects.filter(reported=obj).count()

@@ -1,20 +1,21 @@
+from datetime import timedelta
+
 import django.core.mail as mail
 import django.utils.crypto as django_crypto
-from datetime import timedelta
+
 from NorecipesAPIapp.apps import Config
 from NorecipesAPIapp.models.timestamp import utc_now
-from NorecipesAPIapp.models.user import User, EmailRecord
-
+from NorecipesAPIapp.models.user import EmailRecord, User
 
 
 class VerificationStrings:
-    title = "Recipe App - Email Verification"
+    title = 'Recipe App - Email Verification'
     message = """Please verify your email address by clicking the following link:
         www.fakerecipeapp.com/auth/email-verification/{}"""
 
 
 class ResetStrings:
-    title = "Recipe App - Password reset"
+    title = 'Recipe App - Password reset'
     message = """Reset your password by clicking the following link:
         www.fakerecipeapp.com/auth/password-reset/{}/{}"""
 

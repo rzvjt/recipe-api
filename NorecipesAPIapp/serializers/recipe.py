@@ -1,18 +1,29 @@
-from django.db.models import Avg, Min, ExpressionWrapper, IntegerField, DecimalField, Subquery, F, OuterRef, Value, Exists
+from django.db.models import (
+    Avg,
+    DecimalField,
+    Exists,
+    ExpressionWrapper,
+    F,
+    IntegerField,
+    Min,
+    OuterRef,
+    Subquery,
+    Value,
+)
 from django.db.models.functions import Coalesce
 from rest_framework import serializers
 from rest_framework.request import Request
+
 import NorecipesAPIapp.serializers.categorical as categorical_serializers
 import NorecipesAPIapp.serializers.user as user_serializers
 import NorecipesAPIapp.utils.permission as permission
 import NorecipesAPIapp.utils.validation as validation
 from NorecipesAPIapp.apps import Config
-from NorecipesAPIapp.models.user import User
-from NorecipesAPIapp.models.timestamp import utc_now
 from NorecipesAPIapp.models.categorical import Category, Ingredient, UserIngredient
-from NorecipesAPIapp.models.recipe import Recipe, RecipeInstruction, RecipePhoto, RecipeIngredient, Rating
+from NorecipesAPIapp.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from NorecipesAPIapp.models.recipe import SubmitStatuses as Statuses
-
+from NorecipesAPIapp.models.timestamp import utc_now
+from NorecipesAPIapp.models.user import User
 
 
 class RecipeSerializer(serializers.ModelSerializer):
@@ -26,7 +37,7 @@ class RecipeSerializer(serializers.ModelSerializer):
 
     def validate_categories(self, value):
         if len(value) > Config.PerRecipeLimits.categories:
-            raise serializers.ValidationError("category limit exceeded.")
+            raise serializers.ValidationError('category limit exceeded.')
         return value
 
     def create(self, validated_data: dict):
@@ -55,7 +66,7 @@ class RecipePhotoCreateSerializer(serializers.ModelSerializer):
         data = super().validate(data)
         self.photo_count = RecipePhoto.objects.filter(recipe=self.recipe).count()
         if Config.PerRecipeLimits.photos <= self.photo_count:
-            raise serializers.ValidationError("photo limit exceeded.")
+            raise serializers.ValidationError('photo limit exceeded.')
         return data
 
     def create(self, validated_data):
@@ -114,7 +125,7 @@ class RecipeInstructionCreateSerializer(serializers.ModelSerializer):
         data = super().validate(data)
         self.instruction_count = RecipeInstruction.objects.filter(recipe=self.recipe).count()
         if Config.PerRecipeLimits.instructions <= self.instruction_count:
-            raise serializers.ValidationError("instruction limit exceeded.")
+            raise serializers.ValidationError('instruction limit exceeded.')
         return data
 
     def create(self, validated_data):
@@ -171,9 +182,9 @@ class RecipeIngredientSerializer(serializers.ModelSerializer):
         data = super().validate(data)
         ingredient_count = RecipeIngredient.objects.filter(recipe=self.recipe).count()
         if Config.PerRecipeLimits.ingredients <= ingredient_count:
-            raise serializers.ValidationError("ingredient limit exceeded.")
+            raise serializers.ValidationError('ingredient limit exceeded.')
         return data
-    
+
     def create(self, validated_data):
         validated_data['recipe'] = self.recipe
         validated_data['ingredient'] = self.ingredient
@@ -209,7 +220,7 @@ class RecipeDenySerializer(serializers.ModelSerializer):
 
 class RecipeCookSerializer(serializers.Serializer):
     servings = serializers.IntegerField(default=1, min_value=1)
-    
+
     def __init__(self, *args, user: User, recipe: Recipe, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
@@ -221,7 +232,7 @@ class RecipeCookSerializer(serializers.Serializer):
         expression = ExpressionWrapper(OuterRef('amount') * servings_value, output_field=DecimalField())
         subq = UserIngredient.objects.filter(user=self.user, ingredient=OuterRef('ingredient'), amount__gte=expression)
         if RecipeIngredient.objects.filter(recipe=self.recipe).filter(~Exists(subq)).count() > 0:
-            raise serializers.ValidationError("insufficient ingredients.")
+            raise serializers.ValidationError('insufficient ingredients.')
         return data
 
 
@@ -232,8 +243,14 @@ class RecipeSmallData(serializers.ModelSerializer):
     class Meta:
         model = Recipe
         fields = (
-            'id', 'photo', 'user', 'name', 'title', 
-            'prep_time', 'calories', 'created_at',
+            'id',
+            'photo',
+            'user',
+            'name',
+            'title',
+            'prep_time',
+            'calories',
+            'created_at',
         )
 
     def get_photo(self, obj: Recipe):
@@ -246,7 +263,7 @@ class RecipeBaseData(RecipeSmallData):
     avg_rating = serializers.FloatField()
     favoured = serializers.SerializerMethodField()
     deny_message = serializers.SerializerMethodField()
-    
+
     def __init__(self, *args, user: User, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
@@ -254,8 +271,11 @@ class RecipeBaseData(RecipeSmallData):
     class Meta:
         model = Recipe
         fields = RecipeSmallData.Meta.fields + (
-            'submit_status', 'deny_message',
-            'rating_count', 'avg_rating', 'favoured',
+            'submit_status',
+            'deny_message',
+            'rating_count',
+            'avg_rating',
+            'favoured',
         )
 
     def get_favoured(self, obj: Recipe):
@@ -283,7 +303,7 @@ class RecipeInstructionData(serializers.ModelSerializer):
 
 class RecipeIngredientData(serializers.ModelSerializer):
     ingredient = categorical_serializers.IngredientSmallData()
-    
+
     class Meta:
         model = RecipeIngredient
         fields = ('ingredient', 'amount')
@@ -302,8 +322,12 @@ class RecipeData(RecipeBaseData):
     class Meta:
         model = Recipe
         fields = RecipeBaseData.Meta.fields + (
-            'cookable_portions', 'favoured_count',
-            'categories', 'ingredients', 'photos', 'instructions'
+            'cookable_portions',
+            'favoured_count',
+            'categories',
+            'ingredients',
+            'photos',
+            'instructions',
         )
 
     def get_rating_count(self, obj: Recipe):
@@ -315,10 +339,12 @@ class RecipeData(RecipeBaseData):
 
     def get_favoured_count(self, obj: Recipe):
         return obj.favoured_by.count()
-    
+
     def get_cookable_portions(self, obj: Recipe):
         if isinstance(self.user, User):
-            subquery = Subquery(UserIngredient.objects.filter(user=self.user, ingredient=OuterRef('ingredient')).values('amount')[:1])
+            subquery = Subquery(
+                UserIngredient.objects.filter(user=self.user, ingredient=OuterRef('ingredient')).values('amount')[:1]
+            )
             expression = ExpressionWrapper(Coalesce(subquery, 0) / F('amount'), output_field=IntegerField())
             return RecipeIngredient.objects.filter(recipe=obj).annotate(TUH=expression).aggregate(min=Min('TUH'))['min']
         return None
@@ -330,7 +356,7 @@ class RecipeData(RecipeBaseData):
     def get_photos(self, obj: Recipe):
         qryset = RecipePhoto.objects.filter(recipe=obj).order_by('number')
         return [RecipePhotoData(instance=photo).data for photo in qryset]
-    
+
     def get_instructions(self, obj: Recipe):
         qryset = RecipeInstruction.objects.filter(recipe=obj).order_by('number')
         return [RecipeInstructionData(instance=instruction).data for instruction in qryset]
@@ -351,7 +377,7 @@ class RecipeFilter(serializers.Serializer):
     order_time_window = serializers.IntegerField(min_value=1, required=False)
     page = serializers.IntegerField(default=1, min_value=1)
     page_size = serializers.IntegerField(default=20, min_value=1, max_value=100)
-    
+
     def __init__(self, *args, request: Request, **kwargs):
         super().__init__(*args, **kwargs)
         self.request = request
@@ -365,7 +391,7 @@ class RecipeFilter(serializers.Serializer):
         else:
             valid_statuses = [Statuses.ACCEPTED]
         if value not in valid_statuses:
-            raise serializers.ValidationError("invalid submit_status value.")
+            raise serializers.ValidationError('invalid submit_status value.')
         return value
 
     def validate_order_by(self, value):
@@ -389,9 +415,9 @@ class RatingCreateSerializer(serializers.ModelSerializer):
     def validate(self, data):
         data = super().validate(data)
         if Rating.objects.filter(user=self.user, recipe=data['recipe']).exists():
-            raise serializers.ValidationError("recipe already rated.")
+            raise serializers.ValidationError('recipe already rated.')
         return data
-    
+
     def create(self, validated_data: dict):
         validated_data['user'] = self.user
         return super().create(validated_data)
@@ -420,11 +446,7 @@ class RatingAbstractData(serializers.ModelSerializer):
 
     class Meta:
         model = Rating
-        fields = (
-            'id', 'photo', 'stars', 'content',
-            'created_at', 'edited_at',
-            'like_count', 'liked'
-        )
+        fields = ('id', 'photo', 'stars', 'content', 'created_at', 'edited_at', 'like_count', 'liked')
 
     def get_liked(self, obj: Rating):
         if isinstance(self.user, User):
@@ -459,7 +481,9 @@ class RatingData(RatingAbstractData):
 
 class RatingFilter(serializers.Serializer):
     user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(banned=False), required=False)
-    recipe = serializers.PrimaryKeyRelatedField(queryset=Recipe.objects.filter(submit_status=Statuses.ACCEPTED), required=False)
+    recipe = serializers.PrimaryKeyRelatedField(
+        queryset=Recipe.objects.filter(submit_status=Statuses.ACCEPTED), required=False
+    )
     liked = serializers.BooleanField(default=False)
     has_content = serializers.BooleanField(default=True)
     search_string = serializers.CharField(required=False)

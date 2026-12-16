@@ -1,10 +1,12 @@
 import logging
 from datetime import timedelta
+
 from django.db import transaction
 from rest_framework import status
-from rest_framework.response import Response
 from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.views import APIView
+
 import NorecipesAPIapp.serializers.auth as serializers
 import NorecipesAPIapp.utils.permission as permission
 import NorecipesAPIapp.utils.security as security
@@ -12,11 +14,10 @@ import NorecipesAPIapp.utils.validation as validation
 import NorecipesAPIapp.utils.verification as verification
 from NorecipesAPIapp.apps import Config
 from NorecipesAPIapp.models.timestamp import utc_now
+from NorecipesAPIapp.models.user import EmailRecord, User
 from NorecipesAPIapp.utils.exception import ContentLimitException
-from NorecipesAPIapp.models.user import User, EmailRecord
 
 log = logging.getLogger(__name__)
-
 
 
 class TokenView(APIView):
@@ -35,7 +36,7 @@ class LoginView(APIView):
         serializer = validation.serializer(serializer)
         user = User.objects.get(email=serializer.validated_data['email'])
         token = security.generate_token(user)
-        log.info(f"User logged in - user {user.pk}")
+        log.info(f'User logged in - user {user.pk}')
         return Response({'token': token}, status=status.HTTP_200_OK)
 
 
@@ -47,7 +48,7 @@ class UpdateView(APIView):
         serializer = serializers.UpdateSerializer(instance=user, data=request.data, partial=True)
         validation.serializer(serializer).save()
         token = security.generate_token(user)
-        log.info(f"User auth updated - user {user.pk}")
+        log.info(f'User auth updated - user {user.pk}')
         return Response({'token': token}, status=status.HTTP_200_OK)
 
 
@@ -63,7 +64,7 @@ class VerificationView(APIView):
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         validation.serializer(serializers.SendVerificationSerializer(user=user, data={}))
         verification.Email.send(user)
-        log.info(f"Verification email sent - user {user.pk}")
+        log.info(f'Verification email sent - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -74,7 +75,7 @@ class VerificationView(APIView):
         validation.serializer(serializer)
         user.vcode = user.vcode_expiry = None
         user.save()
-        log.info(f"Email verified - user {user.pk}")
+        log.info(f'Email verified - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
 
@@ -91,7 +92,7 @@ class PasswordResetView(APIView):
             if validation.is_limited(user, EmailRecord, Config.ContentLimits.email_code):
                 raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
             verification.PasswordReset.send(user)
-            log.info(f"Password reset email sent - user {user.pk}")
+            log.info(f'Password reset email sent - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     def get(self, _: Request, user_id: int, code: str):
@@ -109,5 +110,5 @@ class PasswordResetView(APIView):
         user.details_iteration += 1
         user.save()
         token = security.generate_token(user)
-        log.info(f"Password reset - user {user_id}")
+        log.info(f'Password reset - user {user_id}')
         return Response({'token': token}, status=status.HTTP_200_OK)

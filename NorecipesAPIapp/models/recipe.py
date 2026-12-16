@@ -1,10 +1,11 @@
 from decimal import Decimal
-from django.db import models
-from django.core.validators import MinValueValidator, MaxValueValidator, MinLengthValidator
-from NorecipesAPIapp.models.timestamp import Timestamped, EditTimestamped
-from NorecipesAPIapp.models.user import User
-from NorecipesAPIapp.models.categorical import Category, Ingredient
 
+from django.core.validators import MaxValueValidator, MinLengthValidator, MinValueValidator
+from django.db import models
+
+from NorecipesAPIapp.models.categorical import Category, Ingredient
+from NorecipesAPIapp.models.timestamp import EditTimestamped, Timestamped
+from NorecipesAPIapp.models.user import User
 
 
 class SubmitStatuses(models.TextChoices):
@@ -24,6 +25,7 @@ class Recipe(Timestamped):
     title = models.CharField(max_length=200, validators=[MinLengthValidator(10)])
     prep_time = models.IntegerField(validators=[MinValueValidator(0)])
     calories = models.IntegerField(validators=[MinValueValidator(0)])
+
     class Meta:
         indexes = [
             models.Index(fields=['submit_status', '-created_at']),
@@ -49,6 +51,7 @@ class RecipeIngredient(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='recipeingredient')
     ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE, related_name='recipeingredient')
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+
     class Meta:
         unique_together = ('recipe', 'ingredient')
 
@@ -60,6 +63,7 @@ class Rating(EditTimestamped):
     photo = models.ImageField(upload_to='rating/', null=True, blank=True)
     stars = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(5)])
     content = models.CharField(max_length=500, null=True, blank=True, validators=[MinLengthValidator(10)])
+
     class Meta:
         unique_together = ('user', 'recipe')
         indexes = [

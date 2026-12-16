@@ -1,10 +1,11 @@
 from decimal import Decimal
+
 from rest_framework import serializers
+
 import NorecipesAPIapp.utils.validation as validation
 from NorecipesAPIapp.apps import Config
-from NorecipesAPIapp.models.user import User
 from NorecipesAPIapp.models.categorical import Category, Ingredient, UserIngredient
-
+from NorecipesAPIapp.models.user import User
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -33,9 +34,7 @@ class CategoryData(serializers.ModelSerializer):
 
     class Meta:
         model = Category
-        fields = CategorySmallData.Meta.fields + (
-            'about', 'recipe_count', 'self_recipe_count', 'favoured'
-        )
+        fields = CategorySmallData.Meta.fields + ('about', 'recipe_count', 'self_recipe_count', 'favoured')
 
     def get_favoured(self, obj: Category):
         if isinstance(self.user, User):
@@ -59,7 +58,7 @@ class IngredientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ingredient
         fields = ('photo', 'unit', 'name', 'about')
-    
+
     def validate_photo(self, value):
         return validation.photo(value)
 
@@ -69,17 +68,13 @@ class AmountSerializer(serializers.Serializer):
 
 
 class AmountValueSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(
-        max_digits = 10, 
-        decimal_places = 2,
-        min_value = Decimal('0.01')
-    )
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class IngredientInventorySerializer(serializers.ModelSerializer):
     class Meta:
         model = UserIngredient
-        fields = ('amount', )
+        fields = ('amount',)
 
     def __init__(self, *args, user: User, ingredient: Ingredient, **kwargs):
         super().__init__(*args, **kwargs)
@@ -90,9 +85,9 @@ class IngredientInventorySerializer(serializers.ModelSerializer):
         data = super().validate(data)
         ingredient_count = UserIngredient.objects.filter(user=self.user).count()
         if Config.ContentLimits.inventory_limit <= ingredient_count:
-            raise serializers.ValidationError("inventory limit exceeded.")
+            raise serializers.ValidationError('inventory limit exceeded.')
         return data
-    
+
     def create(self, validated_data):
         validated_data['user'] = self.user
         validated_data['ingredient'] = self.ingredient
@@ -116,9 +111,7 @@ class IngredientData(IngredientSmallData):
 
     class Meta:
         model = Ingredient
-        fields = IngredientSmallData.Meta.fields + (
-            'about', 'recipe_count', 'self_recipe_count', 'self_amount'
-        )
+        fields = IngredientSmallData.Meta.fields + ('about', 'recipe_count', 'self_recipe_count', 'self_amount')
 
     def get_self_amount(self, obj: Ingredient):
         if isinstance(self.user, User):

@@ -15,7 +15,8 @@ class Config(AppConfig):
         ingredients = 20
 
     class ContentLimits:
-        """ (pieces, per hours) """
+        """(pieces, per hours)"""
+
         inventory_limit = 50
         email_code = (7, 1)
         recipe = (5, 24)

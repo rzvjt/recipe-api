@@ -1,21 +1,23 @@
-import jwt
 from datetime import timedelta
+
+import jwt
 from django.conf import settings
-from django.http import HttpRequest
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
+from django.http import HttpRequest
 from rest_framework.authentication import BaseAuthentication
+
 from NorecipesAPIapp.apps import Config
-from NorecipesAPIapp.utils.exception import BannedException
 from NorecipesAPIapp.models.timestamp import utc_now
 from NorecipesAPIapp.models.user import User
+from NorecipesAPIapp.utils.exception import BannedException
 
 
-
-def generate_token(user: User, issue_for_days = Config.IssueFor.jwt_token):
-    token = jwt.encode({
-        'id': user.pk, 'di': user.details_iteration,
-        'exp': utc_now() + timedelta(days=issue_for_days)
-    }, settings.SECRET_KEY, algorithm='HS256')
+def generate_token(user: User, issue_for_days=Config.IssueFor.jwt_token):
+    token = jwt.encode(
+        {'id': user.pk, 'di': user.details_iteration, 'exp': utc_now() + timedelta(days=issue_for_days)},
+        settings.SECRET_KEY,
+        algorithm='HS256',
+    )
     return token
 
 
@@ -30,8 +32,8 @@ def set_password(user: User, password: str):
 
 class Authentication(BaseAuthentication):
     def authenticate(self, request: HttpRequest):
-        auth_header: str = str(request.META.get('HTTP_AUTHORIZATION', ""))
-        if not auth_header.startswith("Bearer "):
+        auth_header: str = str(request.META.get('HTTP_AUTHORIZATION', ''))
+        if not auth_header.startswith('Bearer '):
             return None, None
         try:
             token = auth_header[7:]

@@ -1,48 +1,50 @@
-import logging, jwt, io
+import io
+import logging
+from datetime import timedelta
+
 import django.core.mail as mail
 import django.utils.crypto as django_crypto
-from datetime import timedelta
-from PIL import Image
-from django.urls import path
-from django.http import Http404
-from django.test import override_settings
+import jwt
 from django.conf import settings
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db.models import Count, Avg
-from django.contrib.auth.hashers import PBKDF2PasswordHasher
-from rest_framework import status, serializers
-from rest_framework.views import APIView
+from django.db.models import Avg, Count
+from django.http import Http404
+from django.test import override_settings
+from django.urls import path
+from PIL import Image
+from rest_framework import serializers, status
 from rest_framework.response import Response
-from rest_framework.test import APITestCase, APIRequestFactory
+from rest_framework.test import APIRequestFactory, APITestCase
+from rest_framework.views import APIView
+
+import NorecipesAPIapp.tests.media_utils as media_utils
 import NorecipesAPIapp.utils.exception as Exceptions
 import NorecipesAPIapp.utils.filtering as Filtering
 import NorecipesAPIapp.utils.permission as Permissions
 import NorecipesAPIapp.utils.security as Security
 import NorecipesAPIapp.utils.validation as Validation
 import NorecipesAPIapp.utils.verification as Verification
-import NorecipesAPIapp.tests.media_utils as media_utils
 from NorecipesAPIapp.apps import Config
-from NorecipesAPIapp.utils.exception import VerificationException
+from NorecipesAPIapp.models.recipe import Rating, Recipe, SubmitStatuses
 from NorecipesAPIapp.models.timestamp import utc_now
-from NorecipesAPIapp.models.user import User, EmailRecord
-from NorecipesAPIapp.models.recipe import Recipe, Rating, SubmitStatuses
-
+from NorecipesAPIapp.models.user import EmailRecord, User
+from NorecipesAPIapp.utils.exception import VerificationException
 
 
 class ExceptionView(APIView):
     def get(self, _, exception_type):
         match exception_type:
             case 'verification-error':
-                raise Exceptions.VerificationException({
-                    "name": ["has to be longer than 3 characters."],
-                    "non_field_errors": ["invalid email or password."]
-                })
+                raise Exceptions.VerificationException(
+                    {
+                        'name': ['has to be longer than 3 characters.'],
+                        'non_field_errors': ['invalid email or password.'],
+                    }
+                )
             case 'content-limit-error':
-                raise Exceptions.ContentLimitException({
-                    "limit": 10, 
-                    "hours": 1
-                })
+                raise Exceptions.ContentLimitException({'limit': 10, 'hours': 1})
             case 'permission-denied':
                 raise PermissionDenied()
             case 'banned':
@@ -50,7 +52,7 @@ class ExceptionView(APIView):
             case 'not-found':
                 raise Http404()
             case _:
-                raise Exception("An internal error occurred.")
+                raise Exception('An internal error occurred.')
 
 
 urlpatterns = [
@@ -71,15 +73,15 @@ class TestExceptionHandler(APITestCase):
     def test_verification_exception(self):
         response: Response = self.client.get('/test/exceptions/verification-error')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {
-            "name": ["has to be longer than 3 characters."],
-            "non_field_errors": ["invalid email or password."]
-        })
+        self.assertEqual(
+            response.data['detail'],
+            {'name': ['has to be longer than 3 characters.'], 'non_field_errors': ['invalid email or password.']},
+        )
 
     def test_content_limit_exception(self):
         response: Response = self.client.get('/test/exceptions/content-limit-error')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], {"limit": 10, "hours": 1})
+        self.assertEqual(response.data['detail'], {'limit': 10, 'hours': 1})
 
     def test_permission_denied_exception(self):
         response: Response = self.client.get('/test/exceptions/permission-denied')
@@ -107,20 +109,31 @@ class TestSearchFunction(APITestCase):
         self.user1 = User.objects.create(email='user1@example.com', name='John Doe')
         self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith')
         self.recipe1 = Recipe.objects.create(
-            title='Spaghetti Bolognese', name='Pasta with Meat Sauce',
-            prep_time=30, calories=600, submit_status=1, user=self.user1
+            title='Spaghetti Bolognese',
+            name='Pasta with Meat Sauce',
+            prep_time=30,
+            calories=600,
+            submit_status=1,
+            user=self.user1,
         )
         self.recipe2 = Recipe.objects.create(
-            title='Chicken Curry', name='Spicy Chicken Curry',
-            prep_time=45, calories=500, submit_status=1, user=self.user2
+            title='Chicken Curry',
+            name='Spicy Chicken Curry',
+            prep_time=45,
+            calories=500,
+            submit_status=1,
+            user=self.user2,
         )
         self.recipe3 = Recipe.objects.create(
-            title='Apple Pie', name='Sweet Apple Pie',
-            prep_time=60, calories=450, submit_status=1, user=self.user1
+            title='Apple Pie', name='Sweet Apple Pie', prep_time=60, calories=450, submit_status=1, user=self.user1
         )
         self.recipe4 = Recipe.objects.create(
-            title='Banana Bread', name='Moist Banana Bread',
-            prep_time=75, calories=300, submit_status=1, user=self.user2
+            title='Banana Bread',
+            name='Moist Banana Bread',
+            prep_time=75,
+            calories=300,
+            submit_status=1,
+            user=self.user2,
         )
         self.qryset = Recipe.objects.all()
 
@@ -179,26 +192,42 @@ class TestOrderByFunction(APITestCase):
         self.user3 = User.objects.create(email='user3@example.com', name='John Smith')
         self.user4 = User.objects.create(email='user4@example.com', name='Jane Doe')
         self.recipe1 = Recipe.objects.create(
-            title='Spaghetti Bolognese', name='Pasta with Meat Sauce',
-            prep_time=30, calories=600, submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=5), user=self.user1
+            title='Spaghetti Bolognese',
+            name='Pasta with Meat Sauce',
+            prep_time=30,
+            calories=600,
+            submit_status=SubmitStatuses.ACCEPTED,
+            created_at=utc_now() - timedelta(days=5),
+            user=self.user1,
         )
         self.recipe2 = Recipe.objects.create(
-            title='Chicken Curry', name='Spicy Chicken Curry',
-            prep_time=45, calories=500, submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=10), user=self.user2
+            title='Chicken Curry',
+            name='Spicy Chicken Curry',
+            prep_time=45,
+            calories=500,
+            submit_status=SubmitStatuses.ACCEPTED,
+            created_at=utc_now() - timedelta(days=10),
+            user=self.user2,
         )
         self.recipe3 = Recipe.objects.create(
-            title='Apple Pie', name='Sweet Apple Pie',
-            prep_time=60, calories=450, submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=2), user=self.user1
+            title='Apple Pie',
+            name='Sweet Apple Pie',
+            prep_time=60,
+            calories=450,
+            submit_status=SubmitStatuses.ACCEPTED,
+            created_at=utc_now() - timedelta(days=2),
+            user=self.user1,
         )
         self.recipe4 = Recipe.objects.create(
-            title='Banana Bread',name='Moist Banana Bread',
-            prep_time=75, calories=300, submit_status=SubmitStatuses.ACCEPTED,
-            created_at=utc_now() - timedelta(days=8), user=self.user2
+            title='Banana Bread',
+            name='Moist Banana Bread',
+            prep_time=75,
+            calories=300,
+            submit_status=SubmitStatuses.ACCEPTED,
+            created_at=utc_now() - timedelta(days=8),
+            user=self.user2,
         )
-        Rating.objects.create(recipe=self.recipe1,user=self.user1, stars=2, created_at=utc_now() - timedelta(days=3))
+        Rating.objects.create(recipe=self.recipe1, user=self.user1, stars=2, created_at=utc_now() - timedelta(days=3))
         Rating.objects.create(recipe=self.recipe1, user=self.user2, stars=5, created_at=utc_now() - timedelta(days=4))
         Rating.objects.create(recipe=self.recipe1, user=self.user3, stars=4, created_at=utc_now() - timedelta(days=9))
         Rating.objects.create(recipe=self.recipe2, user=self.user1, stars=5, created_at=utc_now() - timedelta(days=3))
@@ -209,7 +238,7 @@ class TestOrderByFunction(APITestCase):
         Rating.objects.create(recipe=self.recipe3, user=self.user3, stars=2, created_at=utc_now() - timedelta(days=10))
         Rating.objects.create(recipe=self.recipe3, user=self.user4, stars=5, created_at=utc_now() - timedelta(days=9))
         self.qryset = Recipe.objects.all()
-    
+
     def test_order_by_simple_fields(self):
         vdata = {'order_by': ['name', '-title', 'calories', '-prep_time']}
         ordered_qryset = Filtering.order_by(self.qryset, vdata)
@@ -244,20 +273,31 @@ class TestPaginateFunction(APITestCase):
         self.user1 = User.objects.create(email='user1@example.com', name='John Doe')
         self.user2 = User.objects.create(email='user2@example.com', name='Jane Smith')
         self.recipe1 = Recipe.objects.create(
-            title='Spaghetti Bolognese', name='Pasta with Meat Sauce',
-            prep_time=30, calories=600, submit_status=1, user=self.user1
+            title='Spaghetti Bolognese',
+            name='Pasta with Meat Sauce',
+            prep_time=30,
+            calories=600,
+            submit_status=1,
+            user=self.user1,
         )
         self.recipe2 = Recipe.objects.create(
-            title='Chicken Curry', name='Spicy Chicken Curry',
-            prep_time=45, calories=500, submit_status=1, user=self.user2
+            title='Chicken Curry',
+            name='Spicy Chicken Curry',
+            prep_time=45,
+            calories=500,
+            submit_status=1,
+            user=self.user2,
         )
         self.recipe3 = Recipe.objects.create(
-            title='Apple Pie', name='Sweet Apple Pie',
-            prep_time=60, calories=450, submit_status=1, user=self.user1
+            title='Apple Pie', name='Sweet Apple Pie', prep_time=60, calories=450, submit_status=1, user=self.user1
         )
         self.recipe4 = Recipe.objects.create(
-            title='Banana Bread', name='Moist Banana Bread',
-            prep_time=75, calories=300, submit_status=1, user=self.user2
+            title='Banana Bread',
+            name='Moist Banana Bread',
+            prep_time=75,
+            calories=300,
+            submit_status=1,
+            user=self.user2,
         )
         self.qryset = Recipe.objects.all()
 
@@ -312,17 +352,10 @@ class TestPermissions(APITestCase):
         self.factory = APIRequestFactory()
         self.admin_code = 'correct_admin_code'
         self.unverified_user = User.objects.create(
-            email='unverified@example.com', name='Unverified User',
-            vcode='1234', moderator=False
+            email='unverified@example.com', name='Unverified User', vcode='1234', moderator=False
         )
-        self.user = User.objects.create(
-            email='verified@example.com', name='Verified User',
-            vcode=None, moderator=False
-        )
-        self.moderator_user = User.objects.create(
-            email='moderator@example.com', name='Moderator User',
-            moderator=True
-        )
+        self.user = User.objects.create(email='verified@example.com', name='Verified User', vcode=None, moderator=False)
+        self.moderator_user = User.objects.create(email='moderator@example.com', name='Moderator User', moderator=True)
 
     def test_user_function(self):
         request = self.factory.get('')
@@ -409,9 +442,10 @@ class TestSecurity(APITestCase):
         self.factory = APIRequestFactory()
         salt = PBKDF2PasswordHasher().salt()
         self.user = User.objects.create(
-            email='test@example.com', name='Test User',
+            email='test@example.com',
+            name='Test User',
             password_hash=PBKDF2PasswordHasher().encode('password123', salt),
-            details_iteration=1
+            details_iteration=1,
         )
 
     def test_generate_token(self):
@@ -456,11 +490,11 @@ class TestSecurity(APITestCase):
             Security.Authentication().authenticate(request)
 
     def test_authenticate_user_details_changed(self):
-        token = jwt.encode({
-            'id': self.user.pk,
-            'di': self.user.details_iteration + 1,
-            'exp': utc_now() + timedelta(days=7)
-        }, settings.SECRET_KEY, algorithm='HS256')
+        token = jwt.encode(
+            {'id': self.user.pk, 'di': self.user.details_iteration + 1, 'exp': utc_now() + timedelta(days=7)},
+            settings.SECRET_KEY,
+            algorithm='HS256',
+        )
         request = self.factory.get('', HTTP_AUTHORIZATION=f'Bearer {token}')
         user, _ = Security.Authentication().authenticate(request)
         self.assertIsNone(user)
@@ -470,9 +504,10 @@ class TestValidation(APITestCase):
     class DummySerializer(serializers.Serializer):
         name = serializers.CharField(max_length=100)
         age = serializers.IntegerField()
+
         def validate(self, data):
             if data['name'] == 'Invalid Name':
-                raise serializers.ValidationError("Invalid Name")
+                raise serializers.ValidationError('Invalid Name')
             return data
 
     def setUp(self):
@@ -481,27 +516,19 @@ class TestValidation(APITestCase):
     def test_photo_with_valid_image(self):
         file = io.BytesIO()
         image = Image.new('RGB', (100, 100), color='black')
-        image.save(file, format="JPEG")
+        image.save(file, format='JPEG')
         file.seek(0)
         photo = SimpleUploadedFile('test_image.jpg', file.read(), content_type='image/jpeg')
         result = Validation.photo(photo)
         self.assertEqual(result, photo)
 
     def test_photo_with_invalid_suffix(self):
-        invalid_photo = SimpleUploadedFile(
-            'invalid_image.txt', 
-            b'file_content', 
-            content_type='text/plain'
-        )
+        invalid_photo = SimpleUploadedFile('invalid_image.txt', b'file_content', content_type='text/plain')
         with self.assertRaises(serializers.ValidationError):
             Validation.photo(invalid_photo)
 
     def test_photo_with_valid_suffix_but_invalid_data(self):
-        invalid_photo = SimpleUploadedFile(
-            'invalid_image.png', 
-            b'not_really_an_image', 
-            content_type='image/png'
-        )
+        invalid_photo = SimpleUploadedFile('invalid_image.png', b'not_really_an_image', content_type='image/png')
         with self.assertRaises(serializers.ValidationError):
             Validation.photo(invalid_photo)
 
@@ -528,10 +555,7 @@ class TestValidation(APITestCase):
         ser = self.DummySerializer(data=data)
         with self.assertRaises(VerificationException) as context:
             Validation.serializer(ser)
-        expected_errors = {
-            'name': ['This field may not be blank.'],
-            'age': ['A valid integer is required.']
-        }
+        expected_errors = {'name': ['This field may not be blank.'], 'age': ['A valid integer is required.']}
         self.assertEqual(context.exception.args[0], expected_errors)
 
     def test_serializer_with_non_field_error(self):
@@ -546,8 +570,12 @@ class TestValidation(APITestCase):
         for idx in range(5):
             Recipe.objects.create(
                 user=self.user,
-                name=f'Test Recipe {idx}', title='Test Recipe Title',
-                prep_time=10, calories=100, submit_status=0, deny_message='',
+                name=f'Test Recipe {idx}',
+                title='Test Recipe Title',
+                prep_time=10,
+                calories=100,
+                submit_status=0,
+                deny_message='',
             )
         result = Validation.is_limited(self.user, Recipe, limit=(10, 24))
         self.assertFalse(result)
@@ -556,8 +584,12 @@ class TestValidation(APITestCase):
         for idx in range(15):
             Recipe.objects.create(
                 user=self.user,
-                name=f'Test Recipe {idx}', title='Test Recipe Title',
-                prep_time=10, calories=100, submit_status=0, deny_message='',
+                name=f'Test Recipe {idx}',
+                title='Test Recipe Title',
+                prep_time=10,
+                calories=100,
+                submit_status=0,
+                deny_message='',
             )
         result = Validation.is_limited(self.user, Recipe, limit=(10, 24))
         self.assertTrue(result)
@@ -567,9 +599,7 @@ class TestValidation(APITestCase):
 class TestVerification(APITestCase):
     def setUp(self):
         self.user = User.objects.create(
-            email='test@example.com', name='Test User',
-            vcode=None, vcode_expiry=None,
-            pcode=None, pcode_expiry=None
+            email='test@example.com', name='Test User', vcode=None, vcode_expiry=None, pcode=None, pcode_expiry=None
         )
 
     def test_verify_send(self):
@@ -631,25 +661,24 @@ class TestMedia(APITestCase):
     def test_upload_and_update_photo(self):
         initial_photo = media_utils.generate_test_image(color=(0, 0, 0))
         response: Response = self.client.post(
-            '/user', data={
-                "photo": initial_photo,
-                "email": "newuser@example.com",
-                "name": "New User",
-                "password": "newuse$rpassword"
-            }, format='multipart'
+            '/user',
+            data={
+                'photo': initial_photo,
+                'email': 'newuser@example.com',
+                'name': 'New User',
+                'password': 'newuse$rpassword',
+            },
+            format='multipart',
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        user = User.objects.get(email="newuser@example.com")
+        user = User.objects.get(email='newuser@example.com')
         initial_photo_path = user.photo.path
         with open(initial_photo_path, 'rb') as initial_file:
             initial_photo.seek(0)
             self.assertEqual(initial_file.read(), initial_photo.read())
         updated_photo = media_utils.generate_test_image(color=(255, 0, 0))
-        headers = {'HTTP_AUTHORIZATION': f"Bearer {response.data['token']}"}
-        response: Response = self.client.put(
-            '/user', data={"photo": updated_photo}, 
-            format='multipart', **headers
-        )
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {response.data["token"]}'}
+        response: Response = self.client.put('/user', data={'photo': updated_photo}, format='multipart', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.refresh_from_db()
         updated_photo_path = user.photo.path
@@ -659,8 +688,8 @@ class TestMedia(APITestCase):
 
     def test_access_uploaded_photo(self):
         photo = media_utils.generate_test_image(color=(0, 0, 0))
-        user = User(email="newuser@example.com", name="New User")
-        Security.set_password(user, "newuse$rpassword")
+        user = User(email='newuser@example.com', name='New User')
+        Security.set_password(user, 'newuse$rpassword')
         user.photo = photo
         user.save()
         user.refresh_from_db()

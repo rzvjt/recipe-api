@@ -1,7 +1,7 @@
-from django.db import models
 from django.core.validators import MinLengthValidator
-from NorecipesAPIapp.models.timestamp import Timestamped
+from django.db import models
 
+from NorecipesAPIapp.models.timestamp import Timestamped
 
 
 class UserAuthentication(models.Model):
@@ -13,6 +13,7 @@ class UserAuthentication(models.Model):
     vcode_expiry = models.DateTimeField(null=True, blank=True)
     pcode = models.CharField(max_length=40, null=True, blank=True)
     pcode_expiry = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         abstract = True
 
@@ -27,6 +28,7 @@ class User(UserAuthentication, Timestamped):
 class UserReport(Timestamped):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='report')
     reported = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reported')
+
     class Meta:
         unique_together = ('user', 'reported')
 

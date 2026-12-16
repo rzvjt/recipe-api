@@ -1,15 +1,15 @@
 import logging
+
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
-from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.response import Response
 
 log = logging.getLogger(__name__)
 
 
-
 class BannedException(Exception):
-    def __init__(self, message = None):
+    def __init__(self, message=None):
         self.message = message
 
 
@@ -31,8 +31,8 @@ def handler(ex, _):
     if isinstance(ex, PermissionDenied):
         return Response(data={}, status=status.HTTP_401_UNAUTHORIZED)
     if isinstance(ex, BannedException):
-        return Response(data={'detail': "You have been banned."}, status=status.HTTP_403_FORBIDDEN)
+        return Response(data={'detail': 'You have been banned.'}, status=status.HTTP_403_FORBIDDEN)
     if isinstance(ex, Http404):
         return Response(data={}, status=status.HTTP_404_NOT_FOUND)
-    log.error(f"Error - internal server error: {ex}")
+    log.error(f'Error - internal server error: {ex}')
     return Response(data={}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

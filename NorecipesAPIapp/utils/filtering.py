@@ -1,14 +1,15 @@
 import re
 from datetime import timedelta
-from django.db.models import F, Q, Manager
-from NorecipesAPIapp.models.timestamp import utc_now
-from NorecipesAPIapp.models.recipe import SubmitStatuses
 
+from django.db.models import F, Manager, Q
+
+from NorecipesAPIapp.models.recipe import SubmitStatuses
+from NorecipesAPIapp.models.timestamp import utc_now
 
 
 def search(qryset: Manager, field_names: list[str], search_string: str):
-    """ Applies string search filtration on queryset """
-    words = [re.sub(r"('s|s|s's)$", "", word.lower()) for word in search_string.split(" ")]
+    """Applies string search filtration on queryset"""
+    words = [re.sub(r"('s|s|s's)$", '', word.lower()) for word in search_string.split(' ')]
     words = [word for word in words if len(word) > 0]
     qry_filter = Q()
     for word in words:
@@ -20,14 +21,14 @@ def search(qryset: Manager, field_names: list[str], search_string: str):
 
 
 def order_by(qryset: Manager, vdata, **recent_replace):
-    """ Replaces time windowed parameters and applies order by on queryset """
+    """Replaces time windowed parameters and applies order by on queryset"""
     if 'order_by' in vdata:
         order_by = vdata['order_by']
         if 'order_time_window' in vdata:
             start_dtm = utc_now() - timedelta(days=vdata['order_time_window'])
             for order_param, replace_data in recent_replace.items():
                 if order_param in order_by or f'-{order_param}' in order_by:
-                    rec_param =  f'rec_{order_param}'
+                    rec_param = f'rec_{order_param}'
                     function = replace_data[0]
                     function_param: str = replace_data[1]
                     filter_param: str = replace_data[2]
@@ -42,16 +43,16 @@ def order_by(qryset: Manager, vdata, **recent_replace):
 
 
 def _null_safe(param: str):
-    """ Orders NULLs as the lowest value on every backend (SQLite does by default, Postgres does not) """
+    """Orders NULLs as the lowest value on every backend (SQLite does by default, Postgres does not)"""
     if param.startswith('-'):
         return F(param[1:]).desc(nulls_last=True)
     return F(param).asc(nulls_first=True)
 
 
 def paginate(qryset: Manager, vdata, serialization_function):
-    """ Paginates and serializes queryset """
+    """Paginates and serializes queryset"""
     result = {'count': qryset.count(), 'page': vdata['page'], 'page_size': vdata['page_size']}
     offset = (vdata['page'] - 1) * vdata['page_size']
-    qryset = qryset[offset:offset + vdata['page_size']]
+    qryset = qryset[offset : offset + vdata['page_size']]
     result['results'] = serialization_function(qryset)
     return result

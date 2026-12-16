@@ -1,12 +1,12 @@
 from django.contrib.auth import password_validation
 from django.contrib.auth.hashers import PBKDF2PasswordHasher, make_password
 from rest_framework import serializers
+
 import NorecipesAPIapp.utils.security as security
 import NorecipesAPIapp.utils.verification as verification
 from NorecipesAPIapp.models.user import User
 
-_DUMMY_PASSWORD_HASH = make_password("dummy-password")
-
+_DUMMY_PASSWORD_HASH = make_password('dummy-password')
 
 
 class LoginSerializer(serializers.Serializer):
@@ -19,33 +19,33 @@ class LoginSerializer(serializers.Serializer):
             user = User.objects.get(email=data['email'])
         except User.DoesNotExist:
             PBKDF2PasswordHasher().verify(data['password'], _DUMMY_PASSWORD_HASH)
-            raise serializers.ValidationError("invalid email or password.")
+            raise serializers.ValidationError('invalid email or password.') from None
         if not security.check_password(user, data['password']):
-            raise serializers.ValidationError("invalid email or password.")
+            raise serializers.ValidationError('invalid email or password.')
         return data
 
 
 class UpdateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(required=True)
     new_password = serializers.CharField(required=False)
-    
+
     class Meta:
         model = User
         fields = ('password', 'email', 'new_password')
 
     def validate_password(self, value):
         if not security.check_password(self.instance, value):
-            raise serializers.ValidationError("invalid password.")
+            raise serializers.ValidationError('invalid password.')
         return value
 
     def validate_new_password(self, value):
         password_validation.validate_password(value)
         return value
-    
+
     def validate(self, data):
         data = super().validate(data)
         if 'email' not in data and 'new_password' not in data:
-            raise serializers.ValidationError("nothing to change.")
+            raise serializers.ValidationError('nothing to change.')
         return data
 
     def update(self, instance: User, validated_data: dict):
@@ -67,7 +67,7 @@ class SendVerificationSerializer(serializers.Serializer):
 
     def validate(self, data):
         if self.user.vcode is None:
-            raise serializers.ValidationError("email already verified.")
+            raise serializers.ValidationError('email already verified.')
         return data
 
 
@@ -79,9 +79,9 @@ class CompleteVerificationSerializer(serializers.Serializer):
 
     def validate(self, data):
         if self.user.vcode is None:
-            raise serializers.ValidationError("email already verified.")
+            raise serializers.ValidationError('email already verified.')
         if not verification.Email.verify(self.user, self.code):
-            raise serializers.ValidationError("invalid email verification code.")
+            raise serializers.ValidationError('invalid email verification code.')
         return data
 
 
@@ -104,10 +104,10 @@ class CheckPasswordResetSerializer(serializers.Serializer):
         try:
             data['user'] = User.objects.get(pk=self.user_id, banned=False)
         except User.DoesNotExist:
-            raise serializers.ValidationError("invalid password reset code.")
+            raise serializers.ValidationError('invalid password reset code.') from None
         if not verification.PasswordReset.verify(data['user'], self.code):
-            raise serializers.ValidationError("invalid password reset code.")
-    
+            raise serializers.ValidationError('invalid password reset code.')
+
     def validate(self, data):
         data = super().validate(data)
         self.validate_user_and_code(data)

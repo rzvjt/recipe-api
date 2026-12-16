@@ -1,8 +1,7 @@
+import json as _json
+import urllib.parse
 from os import environ
 from pathlib import Path
-import urllib.parse
-import json as _json
-
 
 # NON-CONFIGURABLE
 
@@ -31,9 +30,7 @@ REST_FRAMEWORK = {
         'rest_framework.parsers.JSONParser',
         'rest_framework.parsers.MultiPartParser',
     ],
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'NorecipesAPIapp.utils.security.Authentication'
-    ],
+    'DEFAULT_AUTHENTICATION_CLASSES': ['NorecipesAPIapp.utils.security.Authentication'],
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
     ],
@@ -94,7 +91,6 @@ else:
 
 # Logging handler is pluggable: APP_LOG_HANDLER is the dotted path to any logging.Handler
 # subclass, APP_LOG_HANDLER_OPTIONS is a JSON dict of constructor kwargs.
-import json as _json
 
 _handler_config = {
     'class': environ.get('APP_LOG_HANDLER', 'logging.StreamHandler'),
@@ -131,4 +127,3 @@ if environ.get('APP_EMAIL_BACKEND', 'console').lower() == 'smtp':
     EMAIL_HOST_PASSWORD = environ.get('APP_EMAIL_HOST_PASSWORD')
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-    

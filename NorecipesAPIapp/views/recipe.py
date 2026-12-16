@@ -1,27 +1,28 @@
 import logging
 from decimal import Decimal
+
 from django.db import transaction
-from django.db.models import Count, Q, ExpressionWrapper, DecimalField, OuterRef, Exists, Avg, Value, F, Subquery
+from django.db.models import Avg, Count, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Q, Subquery, Value
 from django.http import Http404
 from rest_framework import status
-from rest_framework.response import Response
-from rest_framework.request import Request
-from rest_framework.views import APIView
 from rest_framework.generics import get_object_or_404 as get
-import NorecipesAPIapp.utils.permission as permission
-import NorecipesAPIapp.serializers.recipe as serializers
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
 import NorecipesAPIapp.serializers.categorical as categorical_serializers
+import NorecipesAPIapp.serializers.recipe as serializers
 import NorecipesAPIapp.utils.filtering as filtering
+import NorecipesAPIapp.utils.permission as permission
 import NorecipesAPIapp.utils.validation as validation
 from NorecipesAPIapp.apps import Config
-from NorecipesAPIapp.utils.exception import ContentLimitException
-from NorecipesAPIapp.models.user import User
 from NorecipesAPIapp.models.categorical import Category, Ingredient, UserIngredient
-from NorecipesAPIapp.models.recipe import Recipe, RecipePhoto, RecipeInstruction, RecipeIngredient, Rating
+from NorecipesAPIapp.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
 from NorecipesAPIapp.models.recipe import SubmitStatuses as Statuses
+from NorecipesAPIapp.models.user import User
+from NorecipesAPIapp.utils.exception import ContentLimitException
 
 log = logging.getLogger(__name__)
-
 
 
 class RecipeView(APIView):
@@ -36,7 +37,7 @@ class RecipeView(APIView):
             raise ContentLimitException({'limit': limit[0], 'hours': limit[1]})
         serializer = serializers.RecipeSerializer(user=user, data=request.data)
         recipe: Recipe = validation.serializer(serializer).save()
-        log.info(f"Recipe created - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe created - recipe {recipe.pk}, user {user.pk}')
         return Response({'id': recipe.pk}, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
@@ -45,7 +46,7 @@ class RecipeView(APIView):
         recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
         serializer = serializers.RecipeSerializer(instance=recipe, data=request.data, partial=True)
         validation.serializer(serializer).save()
-        log.info(f"Recipe updated - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -53,7 +54,7 @@ class RecipeView(APIView):
         user: User = permission.verified(request)
         recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
         recipe.delete()
-        log.info(f"Recipe deleted - recipe {recipe_id}, user {user.pk}")
+        log.info(f'Recipe deleted - recipe {recipe_id}, user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -64,7 +65,7 @@ class RecipePhotoView(APIView):
         recipe: Recipe = get(Recipe, pk=id, user=user)
         serializer = serializers.RecipePhotoCreateSerializer(recipe=recipe, data=request.data)
         validation.serializer(serializer).save()
-        log.info(f"Recipe updated - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
@@ -73,7 +74,7 @@ class RecipePhotoView(APIView):
         photo: RecipePhoto = get(RecipePhoto, pk=id, recipe__user=user)
         serializer = serializers.RecipePhotoUpdateSerializer(instance=photo, data=request.data, partial=True)
         validation.serializer(serializer).save()
-        log.info(f"Recipe updated - recipe {photo.recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {photo.recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -87,7 +88,7 @@ class RecipePhotoView(APIView):
         photo.recipe.submit_status = Statuses.UNSUBMITTED
         photo.recipe.deny_message = None
         photo.recipe.save()
-        log.info(f"Recipe updated - recipe {photo.recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {photo.recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -98,16 +99,18 @@ class RecipeInstructionView(APIView):
         recipe: Recipe = get(Recipe, pk=id, user=user)
         serializer = serializers.RecipeInstructionCreateSerializer(recipe=recipe, data=request.data)
         validation.serializer(serializer).save()
-        log.info(f"Recipe updated - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
     def put(self, request: Request, id: int):
         user: User = permission.verified(request)
         instruction: RecipeInstruction = get(RecipeInstruction, pk=id, recipe__user=user)
-        serializer = serializers.RecipeInstructionUpdateSerializer(instance=instruction, data=request.data, partial=True)
+        serializer = serializers.RecipeInstructionUpdateSerializer(
+            instance=instruction, data=request.data, partial=True
+        )
         validation.serializer(serializer).save()
-        log.info(f"Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -121,7 +124,7 @@ class RecipeInstructionView(APIView):
         instruction.recipe.submit_status = Statuses.UNSUBMITTED
         instruction.recipe.deny_message = None
         instruction.recipe.save()
-        log.info(f"Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -137,7 +140,7 @@ class RecipeIngredientView(APIView):
             recipe_ingredient = RecipeIngredient.objects.get(recipe=recipe, ingredient=ingredient)
             recipe_ingredient.amount += vdata['amount']
             if recipe_ingredient.amount <= 0:
-                recipe_ingredient.delete()    
+                recipe_ingredient.delete()
                 response_status = status.HTTP_204_NO_CONTENT
             else:
                 data = {'amount': recipe_ingredient.amount}
@@ -152,7 +155,7 @@ class RecipeIngredientView(APIView):
         recipe.submit_status = Statuses.UNSUBMITTED
         recipe.deny_message = None
         recipe.save()
-        log.info(f"Recipe updated - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=response_status)
 
     @transaction.atomic
@@ -164,7 +167,7 @@ class RecipeIngredientView(APIView):
         recipe.submit_status = Statuses.UNSUBMITTED
         recipe.deny_message = None
         recipe.save()
-        log.info(f"Recipe updated - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -177,7 +180,7 @@ class RecipeSubmitView(APIView):
         validation.serializer(serializer)
         recipe.submit_status = Statuses.ACCEPTED if user.moderator else Statuses.SUBMITTED
         recipe.save()
-        log.info(f"Recipe submitted - recipe {recipe.pk}, user {user.pk}")
+        log.info(f'Recipe submitted - recipe {recipe.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
 
@@ -188,7 +191,7 @@ class RecipeAcceptView(APIView):
         recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.SUBMITTED)
         recipe.submit_status = Statuses.ACCEPTED
         recipe.save()
-        log.info(f"Recipe accepted - recipe {recipe.pk}, moderator {permission.user_id(request)}")
+        log.info(f'Recipe accepted - recipe {recipe.pk}, moderator {permission.user_id(request)}')
         return Response({}, status=status.HTTP_200_OK)
 
 
@@ -199,7 +202,7 @@ class RecipeDenyView(APIView):
         recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.SUBMITTED)
         serializer = serializers.RecipeDenySerializer(instance=recipe, data=request.data)
         validation.serializer(serializer).save()
-        log.info(f"Recipe denied - recipe {recipe.pk}, moderator {permission.user_id(request)}")
+        log.info(f'Recipe denied - recipe {recipe.pk}, moderator {permission.user_id(request)}')
         return Response({}, status=status.HTTP_200_OK)
 
 
@@ -209,13 +212,15 @@ class RecipeCookView(APIView):
         user: User = permission.verified(request)
         recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.ACCEPTED)
         serializer = serializers.RecipeCookSerializer(user=user, recipe=recipe, data=request.data)
-        servings_value = Value(validation.serializer(serializer).validated_data['servings'], output_field=DecimalField())
+        servings_value = Value(
+            validation.serializer(serializer).validated_data['servings'], output_field=DecimalField()
+        )
         subquery = RecipeIngredient.objects.filter(recipe=recipe, ingredient=OuterRef('ingredient'))
         subquery = Subquery(subquery.values('amount'), output_field=DecimalField())
         query = UserIngredient.objects.filter(user=user, ingredient__recipeingredient__recipe=recipe)
-        query.update(amount = F('amount') - subquery * servings_value)
+        query.update(amount=F('amount') - subquery * servings_value)
         UserIngredient.objects.filter(user=user, amount=Decimal(0)).delete()
-        log.info(f"User inventory updated - user {user.pk}")
+        log.info(f'User inventory updated - user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
 
@@ -265,8 +270,12 @@ class RecipeFilterView(APIView):
             if vdata['sufficient_ingredients']:
                 servings_value = Value(vdata['servings'], output_field=DecimalField())
                 expression = ExpressionWrapper(OuterRef('amount') * servings_value, output_field=DecimalField())
-                subq = UserIngredient.objects.filter(user=user, ingredient=OuterRef('ingredient'), amount__gte=expression)
-                qryset = qryset.filter(~Exists(RecipeIngredient.objects.filter(recipe_id=OuterRef('pk')).filter(~Exists(subq))))
+                subq = UserIngredient.objects.filter(
+                    user=user, ingredient=OuterRef('ingredient'), amount__gte=expression
+                )
+                qryset = qryset.filter(
+                    ~Exists(RecipeIngredient.objects.filter(recipe_id=OuterRef('pk')).filter(~Exists(subq)))
+                )
         if 'categories' in vdata and len(vdata['categories']):
             qryset = qryset.filter(categories__in=vdata['categories']).distinct()
         if 'user' in vdata:
@@ -279,10 +288,7 @@ class RecipeFilterView(APIView):
             qryset = filtering.search(qryset, ['name', 'title'], vdata['search_string'])
         qryset = qryset.annotate(rating_count=Count('rating', distinct=True))
         qryset = qryset.annotate(avg_rating=Avg('rating__stars', distinct=True))
-        replace = {
-            'rating_count': (Count, 'rating', 'rating'), 
-            'avg_rating': (Avg, 'rating__stars', 'rating')
-        }
+        replace = {'rating_count': (Count, 'rating', 'rating'), 'avg_rating': (Avg, 'rating__stars', 'rating')}
         qryset = filtering.order_by(qryset, vdata, **replace)
         result = filtering.paginate(qryset, vdata, lambda qs: serializers.RecipeBaseData(qs, user=user, many=True).data)
         return Response(result, status=status.HTTP_200_OK)
@@ -298,7 +304,7 @@ class RatingView(APIView):
         request.data['recipe'] = id
         serializer = serializers.RatingCreateSerializer(user=user, data=request.data)
         rating: Rating = validation.serializer(serializer).save()
-        log.info(f"Rating created - rating {rating.pk}, user {user.pk}")
+        log.info(f'Rating created - rating {rating.pk}, user {user.pk}')
         return Response({'id': rating.pk}, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
@@ -307,7 +313,7 @@ class RatingView(APIView):
         rating: Rating = get(Rating, pk=id, user=user)
         serializer = serializers.RatingUpdateSerializer(instance=rating, data=request.data, partial=True)
         validation.serializer(serializer).save()
-        log.info(f"Rating updated - rating {rating.pk}, user {user.pk}")
+        log.info(f'Rating updated - rating {rating.pk}, user {user.pk}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -315,7 +321,7 @@ class RatingView(APIView):
         user: User = permission.verified(request)
         rating: Rating = get(Rating, pk=id, user=user)
         rating.delete()
-        log.info(f"Rating deleted - rating {id}, user {user.pk}")
+        log.info(f'Rating deleted - rating {id}, user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 

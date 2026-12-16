@@ -1,22 +1,23 @@
 import logging
+
 from django.db import transaction
 from django.db.models import Count, Q, Value
 from rest_framework import status
-from rest_framework.response import Response
-from rest_framework.request import Request
-from rest_framework.views import APIView
 from rest_framework.generics import get_object_or_404 as get
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
 import NorecipesAPIapp.serializers.categorical as serializers
 import NorecipesAPIapp.utils.filtering as filtering
 import NorecipesAPIapp.utils.permission as permission
 import NorecipesAPIapp.utils.validation as validation
-from NorecipesAPIapp.models.user import User
 from NorecipesAPIapp.models.categorical import Category, Ingredient, UserIngredient
 from NorecipesAPIapp.models.recipe import Recipe
 from NorecipesAPIapp.models.recipe import SubmitStatuses as Statuses
+from NorecipesAPIapp.models.user import User
 
 log = logging.getLogger(__name__)
-
 
 
 class CategoryView(APIView):
@@ -26,7 +27,7 @@ class CategoryView(APIView):
         serializer = serializers.CategorySerializer(data=request.data)
         category: Category = validation.serializer(serializer).save()
         moderator_id = permission.user_id(request)
-        log.info(f"Category created - category {category.pk}, moderator {moderator_id}")
+        log.info(f'Category created - category {category.pk}, moderator {moderator_id}')
         return Response({'id': category.pk}, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
@@ -36,7 +37,7 @@ class CategoryView(APIView):
         serializer = serializers.CategorySerializer(instance=category, data=request.data, partial=True)
         validation.serializer(serializer).save()
         moderator_id = permission.user_id(request)
-        log.info(f"Category updated - category {category.pk}, moderator {moderator_id}")
+        log.info(f'Category updated - category {category.pk}, moderator {moderator_id}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -47,7 +48,7 @@ class CategoryView(APIView):
             permission.admin(request)
         category.delete()
         moderator_id = permission.user_id(request)
-        log.info(f"Category deleted - category {category_id}, moderator {moderator_id}")
+        log.info(f'Category deleted - category {category_id}, moderator {moderator_id}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -74,7 +75,9 @@ class CategoryFilterView(APIView):
             qryset = qryset.filter(favoured_by=user)
         if 'search_string' in vdata:
             qryset = filtering.search(qryset, ['name'], vdata['search_string'])
-        qryset = qryset.annotate(recipe_count=Count('recipes', distinct=True), filter=Q(recipes__submit_status=Statuses.ACCEPTED))
+        qryset = qryset.annotate(
+            recipe_count=Count('recipes', distinct=True), filter=Q(recipes__submit_status=Statuses.ACCEPTED)
+        )
         function = Count('recipes', distinct=True, filter=Q(recipes__user=user)) if isinstance(user, User) else Value(0)
         qryset = qryset.annotate(self_recipe_count=function)
         qryset = filtering.order_by(qryset, vdata, recipe_count=(Count, 'recipes', 'recipes'))
@@ -89,9 +92,9 @@ class IngredientView(APIView):
         serializer = serializers.IngredientSerializer(data=request.data)
         ingredient: Ingredient = validation.serializer(serializer).save()
         moderator_id = permission.user_id(request)
-        log.info(f"Ingredient created - ingredient {ingredient.pk}, moderator {moderator_id}")
+        log.info(f'Ingredient created - ingredient {ingredient.pk}, moderator {moderator_id}')
         return Response({'id': ingredient.pk}, status=status.HTTP_201_CREATED)
-    
+
     @transaction.atomic
     def put(self, request: Request, ingredient_id: int):
         permission.admin_or_moderator(request)
@@ -99,7 +102,7 @@ class IngredientView(APIView):
         serializer = serializers.IngredientSerializer(instance=ingredient, data=request.data, partial=True)
         validation.serializer(serializer).save()
         moderator_id = permission.user_id(request)
-        log.info(f"Ingredient updated - ingredient {ingredient.pk}, moderator {moderator_id}")
+        log.info(f'Ingredient updated - ingredient {ingredient.pk}, moderator {moderator_id}')
         return Response({}, status=status.HTTP_200_OK)
 
     @transaction.atomic
@@ -110,7 +113,7 @@ class IngredientView(APIView):
             permission.admin(request)
         ingredient.delete()
         moderator_id = permission.user_id(request)
-        log.info(f"Ingredient deleted - ingredient {ingredient_id}, moderator {moderator_id}")
+        log.info(f'Ingredient deleted - ingredient {ingredient_id}, moderator {moderator_id}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -137,7 +140,7 @@ class IngredientInventoryView(APIView):
             serializer = serializers.IngredientInventorySerializer(user=user, ingredient=ingredient, data=vdata)
             validation.serializer(serializer).save()
             response_status = status.HTTP_201_CREATED
-        log.info(f"User inventory updated - user {user.pk}")
+        log.info(f'User inventory updated - user {user.pk}')
         return Response({}, status=response_status)
 
     @transaction.atomic
@@ -145,7 +148,7 @@ class IngredientInventoryView(APIView):
         user: User = permission.verified(request)
         user_ingredient: UserIngredient = get(UserIngredient, user=user, ingredient=ingredient_id)
         user_ingredient.delete()
-        log.info(f"User inventory updated - user {user.pk}")
+        log.info(f'User inventory updated - user {user.pk}')
         return Response({}, status=status.HTTP_204_NO_CONTENT)
 
 
@@ -162,7 +165,11 @@ class IngredientFilterView(APIView):
         filter = Q(recipeingredient__recipe__submit_status=Statuses.ACCEPTED)
         qryset = qryset.annotate(recipe_count=Count('recipeingredient', distinct=True), filter=filter)
         filter = Q(recipeingredient__recipe__user=user)
-        qryset = qryset.annotate(self_recipe_count=Count('recipeingredient', distinct=True, filter=filter) if isinstance(user, User) else Value(0))
+        qryset = qryset.annotate(
+            self_recipe_count=Count('recipeingredient', distinct=True, filter=filter)
+            if isinstance(user, User)
+            else Value(0)
+        )
         if vdata['used'] and isinstance(user, User):
             qryset = qryset.filter(self_recipe_count__gt=0)
         qryset = filtering.order_by(qryset, vdata, recipe_count=(Count, 'recipeingredient', 'recipeingredient__recipe'))

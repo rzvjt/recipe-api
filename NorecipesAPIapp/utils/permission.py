@@ -1,9 +1,9 @@
 from django.conf import settings
-from django.http import HttpRequest
 from django.core.exceptions import PermissionDenied
+from django.http import HttpRequest
 from rest_framework.request import Request
-from NorecipesAPIapp.models.user import User
 
+from NorecipesAPIapp.models.user import User
 
 
 def user(request: Request):

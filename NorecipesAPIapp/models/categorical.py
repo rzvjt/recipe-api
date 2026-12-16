@@ -1,8 +1,9 @@
 from decimal import Decimal
-from django.db import models
-from django.core.validators import MinValueValidator, MinLengthValidator
-from NorecipesAPIapp.models.user import User
 
+from django.core.validators import MinLengthValidator, MinValueValidator
+from django.db import models
+
+from NorecipesAPIapp.models.user import User
 
 
 class Category(models.Model):
@@ -35,5 +36,6 @@ class UserIngredient(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='useringredient')
     ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE, related_name='useringredient')
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+
     class Meta:
         unique_together = ('user', 'ingredient')
