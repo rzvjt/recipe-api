@@ -1,0 +1,20 @@
+# Only the application code goes into the image.
+# Secrets: the compose file passes .env to the container as environment variables instead.
+.env
+# Local environment and caches
+.venv/
+**/__pycache__/
+.ruff_cache/
+**/.vscode/
+# Local data: compose mounts media/ and the database is Postgres
+database/
+media/
+test_media/
+# Repository and development files
+.git/
+.github/
+.git-blame-ignore-revs
+.dockerignore
+Dockerfile
+docker-compose.yml
+requirements-dev.txt
