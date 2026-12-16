@@ -2,11 +2,12 @@ import re
 from datetime import timedelta
 
 import django_filters
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 
+from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.user import User
 from recipes.permissions import is_admin
 
@@ -94,6 +95,48 @@ class UserFilterSet(django_filters.FilterSet):
 
     def filter_moderator(self, queryset, name, value):
         # Who is a moderator is admin-only information; for everyone else the filter is ignored.
-        if value and is_admin(self.request):
-            return queryset.filter(moderator=True)
+        if value is not None and is_admin(self.request):
+            return queryset.filter(moderator=value)
         return queryset
+
+
+class _PersonalFilterSet(django_filters.FilterSet):
+    """Filters about the requesting user's own data; ignored for anonymous requests."""
+
+    def user(self):
+        user = self.request.user if self.request else None
+        return user if isinstance(user, User) else None
+
+
+class CategoryFilterSet(_PersonalFilterSet):
+    favoured = django_filters.BooleanFilter(method='filter_favoured')
+
+    class Meta:
+        model = Category
+        fields = ['favoured']
+
+    def filter_favoured(self, queryset, name, value):
+        if value is None or self.user() is None:
+            return queryset
+        return queryset.filter(favoured=value)  # annotated by queries.category_stats
+
+
+class IngredientFilterSet(_PersonalFilterSet):
+    owned = django_filters.BooleanFilter(method='filter_owned')
+    used = django_filters.BooleanFilter(method='filter_used')
+
+    class Meta:
+        model = Ingredient
+        fields = ['owned', 'used']
+
+    def filter_owned(self, queryset, name, value):
+        if value is None or self.user() is None:
+            return queryset
+        owned = Exists(UserIngredient.objects.filter(user=self.user(), ingredient=OuterRef('pk')))
+        return queryset.filter(owned if value else ~owned)
+
+    def filter_used(self, queryset, name, value):
+        """In any of the user's own recipes, published or not."""
+        if value is None or self.user() is None:
+            return queryset
+        return queryset.filter(self_recipe_count__gt=0) if value else queryset.filter(self_recipe_count=0)

@@ -11,17 +11,12 @@ import recipes.views.user as UserViews
 router = SimpleRouter()
 router.register('users', UserViews.UserViewSet, basename='user')
 router.register('auth', AuthViews.AuthViewSet, basename='auth')
+router.register('categories', CategoricalViews.CategoryViewSet, basename='category')
+router.register('ingredients', CategoricalViews.IngredientViewSet, basename='ingredient')
+router.register('inventory', CategoricalViews.InventoryViewSet, basename='inventory')
 
 urlpatterns = [
     path('', include(router.urls)),
-    path('category', CategoricalViews.CategoryView.as_view()),
-    path('category/<int:category_id>', CategoricalViews.CategoryView.as_view()),
-    path('category/change-favourite/<int:category_id>', CategoricalViews.CategoryFavourView.as_view()),
-    path('category/filter/paged', CategoricalViews.CategoryFilterView.as_view()),
-    path('ingredient', CategoricalViews.IngredientView.as_view()),
-    path('ingredient/<int:ingredient_id>', CategoricalViews.IngredientView.as_view()),
-    path('ingredient/inventory/<int:ingredient_id>', CategoricalViews.IngredientInventoryView.as_view()),
-    path('ingredient/filter/paged', CategoricalViews.IngredientFilterView.as_view()),
     path('recipe', RecipeViews.RecipeView.as_view()),
     path('recipe/<int:recipe_id>', RecipeViews.RecipeView.as_view()),
     path('recipe/photo/<int:id>', RecipeViews.RecipePhotoView.as_view()),

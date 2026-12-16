@@ -5,131 +5,77 @@ from rest_framework import serializers
 
 import recipes.utils.validation as validation
 from recipes.models.categorical import Category, Ingredient, UserIngredient
-from recipes.models.user import User
-
-
-class CategorySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Category
-        fields = ('photo', 'name', 'about')
-
-    def validate_photo(self, value):
-        return validation.photo(value)
 
 
 class CategorySmallData(serializers.ModelSerializer):
+    """Category summary nested in recipes."""
+
     class Meta:
         model = Category
         fields = ('id', 'photo', 'name')
 
 
-class CategoryData(serializers.ModelSerializer):
-    recipe_count = serializers.IntegerField()
-    self_recipe_count = serializers.IntegerField()
-    favoured = serializers.SerializerMethodField()
+class CategorySerializer(serializers.ModelSerializer):
+    """Reads come from a queryset annotated with queries.category_stats; writes take photo, name, about."""
 
-    def __init__(self, *args, user: User, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
+    recipe_count = serializers.IntegerField(read_only=True)
+    self_recipe_count = serializers.IntegerField(read_only=True)
+    favoured = serializers.BooleanField(read_only=True, allow_null=True)
 
     class Meta:
         model = Category
-        fields = CategorySmallData.Meta.fields + ('about', 'recipe_count', 'self_recipe_count', 'favoured')
-
-    def get_favoured(self, obj: Category):
-        if isinstance(self.user, User):
-            return obj.favoured_by.filter(pk=self.user.pk).exists()
-        return None
-
-
-class CategoryFilter(serializers.Serializer):
-    favoured = serializers.BooleanField(default=False)
-    search_string = serializers.CharField(required=False)
-    order_by = serializers.ListField(child=serializers.CharField(), required=False)
-    order_time_window = serializers.IntegerField(min_value=1, required=False)
-    page = serializers.IntegerField(default=1, min_value=1)
-    page_size = serializers.IntegerField(default=20, min_value=1, max_value=100)
-
-    def validate_order_by(self, value):
-        return validation.order_by(value, ['name', 'recipe_count', 'self_recipe_count'])
-
-
-class IngredientSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Ingredient
-        fields = ('photo', 'unit', 'name', 'about')
+        fields = ('id', 'photo', 'name', 'about', 'recipe_count', 'self_recipe_count', 'favoured')
 
     def validate_photo(self, value):
         return validation.photo(value)
 
 
+class IngredientSmallData(serializers.ModelSerializer):
+    """Ingredient summary nested in recipes and the inventory."""
+
+    class Meta:
+        model = Ingredient
+        fields = ('id', 'photo', 'unit', 'name')
+
+
+class IngredientSerializer(serializers.ModelSerializer):
+    """Reads come from a queryset annotated with queries.ingredient_stats; writes take photo, unit, name, about."""
+
+    recipe_count = serializers.IntegerField(read_only=True)
+    self_recipe_count = serializers.IntegerField(read_only=True)
+    self_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True, allow_null=True)
+
+    class Meta:
+        model = Ingredient
+        fields = ('id', 'photo', 'unit', 'name', 'about', 'recipe_count', 'self_recipe_count', 'self_amount')
+
+    def validate_photo(self, value):
+        return validation.photo(value)
+
+
+class InventorySerializer(serializers.ModelSerializer):
+    """An inventory entry; saved with save(user=..., ingredient=...)."""
+
+    ingredient = IngredientSmallData(read_only=True)
+
+    class Meta:
+        model = UserIngredient
+        fields = ('ingredient', 'amount')
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        if (
+            self.instance is None
+            and UserIngredient.objects.filter(user=user).count() >= settings.APP_MAX_INVENTORY_ITEMS
+        ):
+            raise serializers.ValidationError('inventory limit exceeded.')
+        return attrs
+
+
+# Used by the recipe ingredient view until 4.6.
 class AmountSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=10, decimal_places=2)
 
 
 class AmountValueSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
-
-
-class IngredientInventorySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = UserIngredient
-        fields = ('amount',)
-
-    def __init__(self, *args, user: User, ingredient: Ingredient, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
-        self.ingredient = ingredient
-
-    def validate(self, data):
-        data = super().validate(data)
-        ingredient_count = UserIngredient.objects.filter(user=self.user).count()
-        if settings.APP_MAX_INVENTORY_ITEMS <= ingredient_count:
-            raise serializers.ValidationError('inventory limit exceeded.')
-        return data
-
-    def create(self, validated_data):
-        validated_data['user'] = self.user
-        validated_data['ingredient'] = self.ingredient
-        return super().create(validated_data)
-
-
-class IngredientSmallData(serializers.ModelSerializer):
-    class Meta:
-        model = Ingredient
-        fields = ('id', 'photo', 'unit', 'name')
-
-
-class IngredientData(IngredientSmallData):
-    recipe_count = serializers.IntegerField()
-    self_recipe_count = serializers.IntegerField()
-    self_amount = serializers.SerializerMethodField()
-
-    def __init__(self, *args, user: User, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
-
-    class Meta:
-        model = Ingredient
-        fields = IngredientSmallData.Meta.fields + ('about', 'recipe_count', 'self_recipe_count', 'self_amount')
-
-    def get_self_amount(self, obj: Ingredient):
-        if isinstance(self.user, User):
-            try:
-                return str(UserIngredient.objects.get(user=self.user, ingredient=obj).amount)
-            except UserIngredient.DoesNotExist:
-                return None
-        return None
-
-
-class IngredientFilter(serializers.Serializer):
-    owned = serializers.BooleanField(default=False)
-    used = serializers.BooleanField(default=False)
-    search_string = serializers.CharField(required=False)
-    order_by = serializers.ListField(child=serializers.CharField(), required=False)
-    order_time_window = serializers.IntegerField(min_value=1, required=False)
-    page = serializers.IntegerField(default=1, min_value=1)
-    page_size = serializers.IntegerField(default=20, min_value=1, max_value=100)
-
-    def validate_order_by(self, value):
-        return validation.order_by(value, ['name', 'recipe_count', 'self_recipe_count'])

@@ -507,16 +507,15 @@ class TestCategoryFilter(APITestCase):
 
     def test_user_filter(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        params = {'favoured': True, 'order_by': ['-self_recipe_count', '-name'], 'page': 1, 'page_size': 2}
-        response: Response = self.client.get('/category/filter/paged', params, format='json', **headers)
+        params = {'favoured': True, 'ordering': '-self_recipe_count,-name', 'page': 1, 'page_size': 2}
+        response: Response = self.client.get('/categories/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['page'], 1)
         self.assertEqual(response.data['count'], 3)
         self.assertEqual(len(response.data['results']), 2)
         expected_appetizers = {
             'id': self.appetizers.pk,
             'name': 'Main Appetizers',
-            'photo': self.appetizers.photo.url,
+            'photo': api_url(self.appetizers.photo.url),
             'about': 'Starters and light bites',
             'recipe_count': 2,
             'self_recipe_count': 1,
@@ -525,9 +524,8 @@ class TestCategoryFilter(APITestCase):
         self.assertEqual(response.data['results'][0], expected_appetizers)
         self.assertEqual(response.data['results'][1]['id'], self.soups.pk)
         params['page'] = 2
-        response: Response = self.client.get('/category/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/categories/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['page'], 2)
         self.assertEqual(response.data['count'], 3)
         self.assertEqual(len(response.data['results']), 1)
         self.assertEqual(response.data['results'][0]['id'], self.desserts.pk)
@@ -535,14 +533,14 @@ class TestCategoryFilter(APITestCase):
     def test_anon_filter(self):
         headers = {}
         params = {
-            'search_string': 'main',
+            'search': 'main',
             'favoured': True,
-            'order_time_window': 5,
-            'order_by': ['-recipe_count', 'name'],
+            'window': 5,
+            'ordering': '-recipe_count,name',
             'page': 1,
             'page_size': 4,
         }
-        response: Response = self.client.get('/category/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/categories/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 3)
         self.assertEqual(response.data['results'][0]['id'], self.appetizers.pk)
@@ -641,14 +639,14 @@ class TestIngredientFilter(APITestCase):
 
     def test_user_filter(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        params = {'owned': True, 'used': True, 'order_by': ['-self_recipe_count', '-name'], 'page': 1, 'page_size': 5}
-        response: Response = self.client.get('/ingredient/filter/paged', params, format='json', **headers)
+        params = {'owned': True, 'used': True, 'ordering': '-self_recipe_count,-name', 'page': 1, 'page_size': 5}
+        response: Response = self.client.get('/ingredients/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 2)
         expected_cheese = {
             'id': self.cheese.pk,
             'name': 'Cheese',
-            'photo': self.cheese.photo.url,
+            'photo': api_url(self.cheese.photo.url),
             'unit': 'kg',
             'about': 'Creamy cheese',
             'recipe_count': 2,
@@ -662,12 +660,12 @@ class TestIngredientFilter(APITestCase):
         headers = {}
         params = {
             'owned': True,
-            'order_time_window': 5,
-            'order_by': ['-recipe_count', 'name'],
+            'window': 5,
+            'ordering': '-recipe_count,name',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/ingredient/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/ingredients/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 5)
         self.assertEqual(response.data['results'][0]['id'], self.basil.pk)
@@ -675,8 +673,8 @@ class TestIngredientFilter(APITestCase):
         self.assertEqual(response.data['results'][2]['id'], self.garlic.pk)
         self.assertEqual(response.data['results'][3]['id'], self.tomato.pk)
         self.assertEqual(response.data['results'][4]['id'], self.onion.pk)
-        params = {'search_string': 'tomato', 'page': 1, 'page_size': 5}
-        response: Response = self.client.get('/ingredient/filter/paged', params, format='json', **headers)
+        params = {'search': 'tomato', 'page': 1, 'page_size': 5}
+        response: Response = self.client.get('/ingredients/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['id'], self.tomato.pk)

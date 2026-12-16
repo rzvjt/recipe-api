@@ -473,3 +473,15 @@ class TestBanPermissions(APITestCase):
         response: Response = self.client.post(f'/users/{target.pk}/ban/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(User.objects.filter(pk=target.pk, banned=False).exists())
+
+
+@override_settings(APP_ADMIN_CODE='TEST_ADMIN_CODE')
+class TestModeratorFilter(APITestCase):
+    def test_admin_can_list_non_moderators(self):
+        regular = User.objects.create(email='user@example.com', name='User')
+        User.objects.create(email='mod@example.com', name='Moderator', moderator=True)
+        response: Response = self.client.get('/users/', {'moderator': 'false'}, HTTP_ADMINCODE='TEST_ADMIN_CODE')
+        self.assertEqual([row['id'] for row in response.data['results']], [regular.pk])
+        # Anyone else gets the filter ignored.
+        response = self.client.get('/users/', {'moderator': 'false'})
+        self.assertEqual(response.data['count'], 2)

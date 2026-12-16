@@ -14,7 +14,7 @@ from recipes.filters import UserFilterSet
 from recipes.models.user import User, UserReport
 from recipes.permissions import IsAdmin, IsAdminOrModerator, IsUser, is_admin, is_moderator
 from recipes.throttling import ReportQuota
-from recipes.views.base import ActionConfigMixin
+from recipes.views.base import ActionConfigMixin, actor
 
 log = logging.getLogger(__name__)
 
@@ -115,14 +115,14 @@ class UserViewSet(ActionConfigMixin, mixins.ListModelMixin, mixins.RetrieveModel
         user.pk = user.photo = None
         user.banned, user.moderator = True, False
         user.save()
-        log.info('User banned - moderator %s, banned %s', _actor(request), banned_id)
+        log.info('User banned - moderator %s, banned %s', actor(request), banned_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['delete'], url_path='reports')
     def dismiss_reports(self, request, pk=None):
         user = self.get_target(moderated=True)
         UserReport.objects.filter(reported=user).delete()
-        log.info('User reports dismissed - moderator %s, reported %s', _actor(request), user.pk)
+        log.info('User reports dismissed - moderator %s, reported %s', actor(request), user.pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['put', 'delete'])
@@ -132,7 +132,3 @@ class UserViewSet(ActionConfigMixin, mixins.ListModelMixin, mixins.RetrieveModel
         user.save(update_fields=['moderator'])
         log.info('User %s moderator - user %s', 'named' if user.moderator else 'revoked', user.pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-def _actor(request):
-    return 'admin' if is_admin(request) else request.user.pk

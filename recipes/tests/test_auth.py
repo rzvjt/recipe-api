@@ -43,10 +43,10 @@ class TestToken(APITestCase):
 
     def test_invalid_token_on_public_endpoint(self):
         # Public endpoints serve anonymous requests, but a token that is sent must be valid.
-        response: Response = self.client.get('/category/filter/paged', format='json')
+        response: Response = self.client.get('/categories/', format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         headers = {'HTTP_AUTHORIZATION': 'Bearer invalidtoken'}
-        response: Response = self.client.get('/category/filter/paged', format='json', **headers)
+        response: Response = self.client.get('/categories/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_token_revoked_by_password_change(self):

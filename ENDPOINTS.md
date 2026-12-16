@@ -50,193 +50,57 @@ Emailed links point to `APP_FRONTEND_URL`: `/verify-email?code=...` and `/reset-
 Tokens go in `Authorization: Bearer <token>`.
 
 
-## Category - /category/:
+## Categories - /categories/
 
-- **Create Category**: `POST /category`
-    
-    _Roles_: Admin, Moderator
+| Method & path | Roles | Body | Response |
+| --- | --- | --- | --- |
+| `GET /categories/` | All | | 200, paginated category rows |
+| `POST /categories/` | Moderator, Admin | multipart: `photo`, `name`, `about`? | 201, the new category row |
+| `GET /categories/{id}/` | All | | 200, category row |
+| `PATCH /categories/{id}/` | Moderator, Admin | any of `photo`, `name`, `about` | 200, category row |
+| `DELETE /categories/{id}/` | Moderator, Admin | | 204; 403 for moderators when published recipes use it (admins only) |
+| `PUT /categories/{id}/favourite/` | Verified | | 204; adds to favourites |
+| `DELETE /categories/{id}/favourite/` | Verified | | 204; removes from favourites |
 
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "name": "Category Name",
-      "about": "A category." // Optional
-    }
-    ```
+**Category row**: `id`, `photo`, `name`, `about`, `recipe_count` (published recipes in it), `self_recipe_count` (your
+own recipes in it, any status; 0 when anonymous), `favoured` (null when anonymous).
 
-- **Update Category**: `PUT /category/<category_id>`
-    
-    _Roles_: Admin, Moderator
+**List query parameters**: `search` (name); `favoured` (`true`/`false`, ignored when anonymous); `ordering` from
+`name`, `recipe_count`, `self_recipe_count`; `window` (days, applies to `recipe_count`); `page`, `page_size`.
 
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "name": "New Category Name",
-      "about": "A new category."
-    }
-    ```
 
-- **Delete Category**: `DELETE /category/<category_id>`
+## Ingredients - /ingredients/
 
-    _Roles_: Admin, Moderator (if the category isn't listed in any recipe)
+| Method & path | Roles | Body | Response |
+| --- | --- | --- | --- |
+| `GET /ingredients/` | All | | 200, paginated ingredient rows |
+| `POST /ingredients/` | Moderator, Admin | multipart: `photo`, `unit`, `name`, `about`? | 201, the new ingredient row |
+| `GET /ingredients/{id}/` | All | | 200, ingredient row |
+| `PATCH /ingredients/{id}/` | Moderator, Admin | any of `photo`, `unit`, `name`, `about` | 200, ingredient row |
+| `DELETE /ingredients/{id}/` | Moderator, Admin | | 204; 403 for moderators when published recipes use it (admins only) |
 
-- **Toggle Category Favoured Status**: `POST /category/change-favourite/<category_id>`
+`unit` is one of `g`, `kg`, `ml`, `l`, `tsp`, `tbsp`, `cup`, `pcs`, `pinch`.
 
-    - Adds the category to user's favourites and vice versa
+**Ingredient row**: `id`, `photo`, `unit`, `name`, `about`, `recipe_count` (published recipes using it),
+`self_recipe_count` (your own recipes using it, any status), `self_amount` (how much is in your inventory, as a
+string like `"1.50"`; null if none or anonymous).
 
-    _Roles_: Verified
+**List query parameters**: `search` (name); `owned` and `used` (`true`/`false`: in your inventory / in your own
+recipes; ignored when anonymous); `ordering` from `name`, `recipe_count`, `self_recipe_count`; `window` (days,
+applies to `recipe_count`); `page`, `page_size`.
 
-- **Filter and Search for Categories**: `GET /category/filter/paged`
 
-    - Filters and orders categories by criteria
-    - Receive paginated response
+## Inventory - /inventory/
 
-    _Roles_: All
+Your ingredients at home, keyed by ingredient id. Recipes use it for `cookable_portions`. Roles: Verified.
 
-    _Ordering Parameters_:
-    ```json
-    [
-      "name",
-      "recipe_count",
-      "self_recipe_count"
-    ]
-    ```
-    _Query Parameters_:
-    ```json
-    {
-      "favoured": false, // False -> All
-      "search_string": "Spanish",
-      "order_by": ["name", "-recipe_count"],
-      "order_time_window": 7, // In days
-      "page": 1,
-      "page_size": 50
-    }
-    ```
-    _Response_:
-    ```json
-    {
-      "count": 20, // From all pages
-      "page": 1,
-      "page_size": 50,
-      "results": [
-        {
-          "id": 1,
-          "photo": "URL/to/photo",
-          "name": "Category Name",
-          "about": "This is a category.",
-          "recipe_count": 20,
-          "self_recipe_count": 3,
-          "favoured": true
-        },
-        ...
-      ]
-    }
-    ```
+| Method & path | Body | Response |
+| --- | --- | --- |
+| `GET /inventory/` | | 200, paginated `{"ingredient": {id, photo, unit, name}, "amount": "1.50"}`, by name; `?search=` |
+| `GET /inventory/{ingredient_id}/` | | 200, one entry; 404 if not in your inventory |
+| `PUT /inventory/{ingredient_id}/` | `amount` (at least 0.01) | 201 when added, 200 when changed; sets the amount, does not add to it. 400 over the 50-item limit |
+| `DELETE /inventory/{ingredient_id}/` | | 204 |
 
-## Ingredient - /ingredient/:
-
-- **Create Ingredient**: `POST /ingredient`
-    
-    _Roles_: Admin, Moderator
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "name": "Ingredient Name",
-      "unit": "g",
-      "about": "An ingredient." // Optional
-    }
-    ```
-
-- **Update Ingredient**: `PUT /ingredient/<ingredient_id>`
-    
-    _Roles_: Admin, Moderator
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "name": "Ingredient New Name",
-      "unit": "kg",
-      "about": "A new ingredient."
-    }
-    ```
-
-- **Delete Ingredient**: `DELETE /ingredient/<ingredient_id>`
-    
-    - _Roles_: Admin, Moderator (if the ingredient isn't used in any recipe)
-
-- **Add Ingredient to Inventory**: `POST /ingredient/inventory/<ingredient_id>`
-
-    - Adds, adds amount, subtracts amount or removes ingredient from user's inventory
-    - Inventory is for searching recipes user has sufficient ingredients for
-
-    _Roles_: Verified
-
-    _Request Body_:
-    ```json
-    {
-      "amount": 10.50
-    }
-    ```
-
-- **Remove Ingredient from Inventory**: `DELETE /ingredient/inventory/<ingredient_id>`
-    
-    - Remove ingredient completely from user's inventory
-
-    _Roles_: Verified
-
-- **Filter and Search for Ingredients**: `GET /ingredient/filter/paged`
-
-    - Filters and orders ingredients by criteria
-    - Receive paginated response
-
-    _Roles_: All
-
-    _Ordering Parameters_:
-    ```json
-    [
-      "name", 
-      "recipe_count", 
-      "self_recipe_count"
-    ]
-    ```
-    _Query Parameters_:
-    ```json
-    {
-      "owned": false, // False -> All
-      "used": true, // False -> All
-      "search_string": "Red Tomato",
-      "order_by": ["-self_recipe_count", "name"],
-      "order_time_window": 7, // In days
-      "page": 1,
-      "page_size": 50
-    }
-    ```
-    _Response_:
-    ```json
-    {
-      "count": 43, // From all pages
-      "page": 1,
-      "page_size": 50,
-      "results": [
-        {
-          "id": 1,
-          "photo": "URL/to/photo",
-          "name": "Ingredient Name",
-          "unit": "kg",
-          "about": "An ingredient.",
-          "self_recipe_count": 5,
-          "recipe_count": 20,
-          "self_amount": 1.50
-        },
-        ...
-      ]
-    }
-    ```
 
 ## Recipe - /recipe/:
 
