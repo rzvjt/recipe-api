@@ -97,21 +97,21 @@ class TestEmailCodeQuota(APITestCase):
         self.other = User.objects.create(email='other@example.com', name='Other User')
 
     def test_password_reset_is_counted_per_recipient(self):
-        reset = lambda email: self.client.post('/auth/password-reset', data={'email': email}, format='json')  # noqa: E731
-        self.assertEqual(reset('user@example.com').status_code, status.HTTP_200_OK)
+        reset = lambda email: self.client.post('/auth/password-reset/', data={'email': email}, format='json')  # noqa: E731
+        self.assertEqual(reset('user@example.com').status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(reset('user@example.com').status_code, status.HTTP_429_TOO_MANY_REQUESTS)
-        self.assertEqual(reset('other@example.com').status_code, status.HTTP_200_OK)
+        self.assertEqual(reset('other@example.com').status_code, status.HTTP_204_NO_CONTENT)
         # Unknown addresses send nothing, so they are never limited (and do not reveal which emails exist).
-        self.assertEqual(reset('nobody@example.com').status_code, status.HTTP_200_OK)
+        self.assertEqual(reset('nobody@example.com').status_code, status.HTTP_204_NO_CONTENT)
 
     def test_request_without_email_is_not_limited(self):
         for data in ({}, {'email': ['user@example.com']}):
-            response = self.client.post('/auth/password-reset', data=data, format='json')
+            response = self.client.post('/auth/password-reset/', data=data, format='json')
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_expired_records_are_cleaned_up(self):
         EmailRecord.objects.create(user=self.user, created_at=timezone.now() - timedelta(hours=2))
-        self.client.post('/auth/password-reset', data={'email': 'other@example.com'}, format='json')
+        self.client.post('/auth/password-reset/', data={'email': 'other@example.com'}, format='json')
         self.assertFalse(EmailRecord.objects.filter(user=self.user).exists())
 
 

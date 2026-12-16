@@ -1,9 +1,14 @@
+import re
 from datetime import timedelta
 
+import django_filters
 from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
-from rest_framework.filters import OrderingFilter
+from rest_framework.filters import OrderingFilter, SearchFilter
+
+from recipes.models.user import User
+from recipes.permissions import is_admin
 
 
 class WindowedOrderingFilter(OrderingFilter):
@@ -66,3 +71,29 @@ def _nulls_lowest(field: str):
     if field.startswith('-'):
         return F(field[1:]).desc(nulls_last=True)
     return F(field).asc(nulls_first=True)
+
+
+class NormalizedSearchFilter(SearchFilter):
+    """
+    DRF's SearchFilter (?search=..., every term must match one of the view's search_fields) with light
+    normalisation of the terms: lower-cased, possessive "'s" and plural "s" stripped, so "Jack's tacos"
+    finds "Jack Taco".
+    """
+
+    def get_search_terms(self, request):
+        terms = (re.sub(r"'?s$", '', term.lower()) for term in super().get_search_terms(request))
+        return [term for term in terms if term]
+
+
+class UserFilterSet(django_filters.FilterSet):
+    moderator = django_filters.BooleanFilter(method='filter_moderator')
+
+    class Meta:
+        model = User
+        fields = ['moderator']
+
+    def filter_moderator(self, queryset, name, value):
+        # Who is a moderator is admin-only information; for everyone else the filter is ignored.
+        if value and is_admin(self.request):
+            return queryset.filter(moderator=True)
+        return queryset

@@ -16,3 +16,8 @@ def assert_quota_exceeded(test, response, limit: int, hours: int):
         test.assertTrue(0 < int(response['Retry-After']) <= hours * 3600)
     else:
         test.assertFalse(response.has_header('Retry-After'))
+
+
+def api_url(path: str) -> str:
+    """A media URL as viewsets return it: absolute, built from the test client's host."""
+    return f'http://testserver{path}'

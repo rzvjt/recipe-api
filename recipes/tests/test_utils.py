@@ -674,7 +674,7 @@ class TestMedia(APITestCase):
     def test_upload_and_update_photo(self):
         initial_photo = media_utils.generate_test_image(color=(0, 0, 0))
         response: Response = self.client.post(
-            '/user',
+            '/users/',
             data={
                 'photo': initial_photo,
                 'email': 'newuser@example.com',
@@ -691,7 +691,9 @@ class TestMedia(APITestCase):
             self.assertEqual(initial_file.read(), initial_photo.read())
         updated_photo = media_utils.generate_test_image(color=(255, 0, 0))
         headers = {'HTTP_AUTHORIZATION': f'Bearer {response.data["token"]}'}
-        response: Response = self.client.put('/user', data={'photo': updated_photo}, format='multipart', **headers)
+        response: Response = self.client.patch(
+            '/users/me/', data={'photo': updated_photo}, format='multipart', **headers
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.refresh_from_db()
         updated_photo_path = user.photo.path

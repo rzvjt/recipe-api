@@ -1,4 +1,6 @@
 """
+Request-rate throttles (login) and content quotas.
+
 Content quotas as DRF throttles: "at most N <things> per user in the last H hours".
 
 They count rows in the database instead of requests in a cache, so a rejected request does not use up
@@ -10,7 +12,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.utils import timezone
-from rest_framework.throttling import BaseThrottle
+from rest_framework.throttling import BaseThrottle, SimpleRateThrottle
 
 from recipes.models.recipe import Rating, Recipe
 from recipes.models.user import EmailRecord, User, UserReport
@@ -79,3 +81,33 @@ class EmailCodeQuota(ContentQuotaThrottle):
             return request.user
         email = request.data.get('email') if hasattr(request.data, 'get') else None
         return User.objects.filter(email=email, banned=False).first() if isinstance(email, str) else None
+
+
+class _LoginRateThrottle(SimpleRateThrottle):
+    """Cache-based request rate for login attempts. Reads its rate at call time so tests can override it."""
+
+    rate_setting = None
+
+    def get_rate(self):
+        return getattr(settings, self.rate_setting)
+
+
+class LoginPerIPThrottle(_LoginRateThrottle):
+    scope = 'login_ip'
+    rate_setting = 'APP_RATE_LOGIN_PER_IP'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class LoginPerEmailThrottle(_LoginRateThrottle):
+    """Slows down guessing one account's password from many addresses."""
+
+    scope = 'login_email'
+    rate_setting = 'APP_RATE_LOGIN_PER_EMAIL'
+
+    def get_cache_key(self, request, view):
+        email = request.data.get('email') if hasattr(request.data, 'get') else None
+        if not isinstance(email, str) or not email:
+            return None
+        return self.cache_format % {'scope': self.scope, 'ident': email.strip().lower()}

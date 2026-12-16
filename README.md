@@ -49,6 +49,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 export APP_DEBUG=true   # allows running without APP_SECRET_KEY; never in production
 .venv/bin/python manage.py migrate
+.venv/bin/python manage.py createcachetable   # login rate limits are counted in the database cache
 .venv/bin/python manage.py runserver
 ```
 

@@ -11,7 +11,7 @@ import recipes.utils.security as security
 from recipes.models.categorical import Category, Ingredient, UserIngredient
 from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipePhoto, SubmitStatuses
 from recipes.models.user import User, UserReport
-from recipes.tests.helpers import api_datetime
+from recipes.tests.helpers import api_datetime, api_url
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -313,19 +313,20 @@ class TestUserFilter(APITestCase):
 
     def test_regular_user_filter(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
-        params = {'search_string': 'a c', 'order_by': ['-avg_rating', 'name'], 'page': 1, 'page_size': 5}
-        response: Response = self.client.get('/user/filter/paged', params, format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        params = {'search': 'a c', 'ordering': '-avg_rating,name', 'page': 1, 'page_size': 5}
+        response: Response = self.client.get('/users/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 4)
         self.assertEqual(response.data['results'][0]['id'], self.grace.pk)
-        self.assertEqual(response.data['results'][1]['id'], self.alice.pk)
-        self.assertEqual(response.data['results'][2]['id'], self.jack.pk)
+        # Jack (4, 5, 4 -> 4.33) ranks above Alice (5, 4, 4, 4 -> 4.25). A distinct average sees both as 4.5.
+        self.assertEqual(response.data['results'][1]['id'], self.jack.pk)
+        self.assertEqual(response.data['results'][2]['id'], self.alice.pk)
         self.assertEqual(response.data['results'][3]['id'], self.charlie.pk)
         expected_grace_data = {
             'id': self.grace.pk,
             'name': 'Grace',
-            'photo': self.grace.photo.url,
+            'photo': api_url(self.grace.photo.url),
+            'about': None,
             'created_at': api_datetime(self.grace.created_at),
             'rating_count': 2,
             'recipe_count': 2,
@@ -334,18 +335,17 @@ class TestUserFilter(APITestCase):
         self.assertEqual(response.data['results'][0], expected_grace_data)
 
     def test_regular_user_report_count_filter(self):
-        headers = {'HTTP_AUTHORIZATION': self.user_token}
-        params = {'order_by': ['-report_count'], 'page': 1, 'page_size': 2}
-        response: Response = self.client.get('/user/filter/paged', params, format='json', **headers)
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
+        params = {'ordering': '-report_count', 'page': 1, 'page_size': 2}
+        response: Response = self.client.get('/users/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data, {'order_by': ['invalid ordering parameters.']})
+        self.assertEqual(response.data, {'ordering': ['invalid ordering fields: -report_count.']})
 
     def test_admin_filter(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        params = {'moderator': True, 'order_by': ['-recipe_count', '-name'], 'page': 2, 'page_size': 2}
-        response: Response = self.client.get('/user/filter/paged', params, format='json', **headers)
+        params = {'moderator': True, 'ordering': '-recipe_count,-name', 'page': 2, 'page_size': 2}
+        response: Response = self.client.get('/users/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['page'], 2)
         self.assertEqual(response.data['count'], 4)
         self.assertEqual(len(response.data['results']), 2)
         self.assertEqual(response.data['results'][0]['id'], self.bob.pk)
@@ -359,14 +359,13 @@ class TestUserFilter(APITestCase):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
         params = {
             'moderator': True,
-            'order_by': ['-report_count', '-recipe_count', 'name'],
-            'order_time_window': 5,
+            'ordering': '-report_count,-recipe_count,name',
+            'window': 5,
             'page': 1,
             'page_size': 3,
         }
-        response: Response = self.client.get('/user/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/users/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['page'], 1)
         self.assertEqual(response.data['count'], 10)
         self.assertEqual(len(response.data['results']), 3)
         self.assertEqual(response.data['results'][0]['id'], self.diana.pk)

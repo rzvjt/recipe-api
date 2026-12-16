@@ -9,7 +9,7 @@ import recipes.tests.media_utils as media_utils
 import recipes.utils.security as security
 from recipes.models.recipe import Rating, Recipe, SubmitStatuses
 from recipes.models.user import User, UserReport
-from recipes.tests.helpers import api_datetime, assert_quota_exceeded
+from recipes.tests.helpers import api_datetime, api_url, assert_quota_exceeded
 
 
 @override_settings(STORAGES=media_utils.TEST_STORAGES)
@@ -28,7 +28,7 @@ class TestUserCUD(APITestCase):
     def test_create_user(self):
         photo = media_utils.generate_test_image()
         response: Response = self.client.post(
-            '/user',
+            '/users/',
             data={
                 'photo': photo,
                 'email': 'newuser@example.com',
@@ -39,8 +39,9 @@ class TestUserCUD(APITestCase):
             format='multipart',
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertIn('token', response.data)
         new_user = User.objects.get(email='newuser@example.com')
+        self.assertEqual(response.data['id'], new_user.pk)
+        self.assertIn('token', response.data)
         self.assertEqual(new_user.name, 'New User')
         self.assertEqual(new_user.about, 'About New User')
         self.assertTrue(security.check_password(new_user, 'newuserpassword'))
@@ -51,26 +52,28 @@ class TestUserCUD(APITestCase):
     def test_update_user(self):
         photo = media_utils.generate_test_image()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
-        response: Response = self.client.put(
-            '/user',
+        response: Response = self.client.patch(
+            '/users/me/',
             data={'photo': photo, 'name': 'Updated Name', 'about': 'Updated About'},
             format='multipart',
             **headers,
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['name'], 'Updated Name')
+        self.assertEqual(response.data['email'], 'test@example.com')
         self.user.refresh_from_db()
         self.assertEqual(self.user.name, 'Updated Name')
         self.assertEqual(self.user.about, 'Updated About')
 
     def test_delete_user(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.token}'}
-        response: Response = self.client.delete('/user', format='json', **headers)
+        response: Response = self.client.delete('/users/me/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(User.objects.filter(email='test@example.com').exists())
 
     def test_update_user_unauthenticated(self):
-        response: Response = self.client.put(
-            '/user', data={'name': 'Updated Name', 'about': 'Updated About'}, format='json'
+        response: Response = self.client.patch(
+            '/users/me/', data={'name': 'Updated Name', 'about': 'Updated About'}, format='json'
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.user.refresh_from_db()
@@ -78,7 +81,7 @@ class TestUserCUD(APITestCase):
         self.assertNotEqual(self.user.about, 'Updated About')
 
     def test_delete_user_unauthenticated(self):
-        response: Response = self.client.delete('/user', format='json')
+        response: Response = self.client.delete('/users/me/', format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertTrue(User.objects.filter(email='test@example.com').exists())
 
@@ -95,23 +98,25 @@ class TestModeratorChange(APITestCase):
 
     def test_change_moderator_status(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        response: Response = self.client.put(f'/user/change-moderator/{self.regular_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.regular_user.refresh_from_db()
-        self.assertTrue(self.regular_user.moderator)
-        response: Response = self.client.put(f'/user/change-moderator/{self.regular_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        url = f'/users/{self.regular_user.pk}/moderator/'
+        for _ in range(2):  # granting twice keeps it granted
+            response: Response = self.client.put(url, format='json', **headers)
+            self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+            self.regular_user.refresh_from_db()
+            self.assertTrue(self.regular_user.moderator)
+        response: Response = self.client.delete(url, format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.regular_user.refresh_from_db()
         self.assertFalse(self.regular_user.moderator)
 
     def test_change_moderator_status_non_admin(self):
         headers = {'HTTP_ADMINCODE': 'wrong_code'}
-        response: Response = self.client.put(f'/user/change-moderator/{self.regular_user.pk}', format='json', **headers)
+        response: Response = self.client.put(f'/users/{self.regular_user.pk}/moderator/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_change_moderator_status_banned_user(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        response: Response = self.client.put(f'/user/change-moderator/{self.banned_user.pk}', format='json', **headers)
+        response: Response = self.client.put(f'/users/{self.banned_user.pk}/moderator/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
@@ -130,15 +135,15 @@ class TestReport(APITestCase):
 
     def test_successful_report(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}
-        response: Response = self.client.post(f'/user/report/{self.reported_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.reported_user.pk}/report/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(UserReport.objects.filter(user=self.reporting_user, reported=self.reported_user).exists())
 
     def test_duplicate_report(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}
-        response: Response = self.client.post(f'/user/report/{self.reported_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.reported_user.pk}/report/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        response: Response = self.client.post(f'/user/report/{self.reported_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.reported_user.pk}/report/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         expected_data = {'non_field_errors': ['user already reported.']}
         self.assertEqual(response.data, expected_data)
@@ -153,12 +158,12 @@ class TestReport(APITestCase):
         new_reported_user = User.objects.create(
             email='another_user@example.com', name='Another User', email_verified_at=timezone.now()
         )
-        response: Response = self.client.post(f'/user/report/{new_reported_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{new_reported_user.pk}/report/', format='json', **headers)
         assert_quota_exceeded(self, response, limit=15, hours=24)
 
     def test_report_banned_user(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.reporting_token}'}
-        response: Response = self.client.post(f'/user/report/{self.banned_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.banned_user.pk}/report/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
@@ -181,8 +186,8 @@ class TestUserBan(APITestCase):
 
     def test_successful_ban_by_admin(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        response: Response = self.client.post(f'/user/ban/{self.regular_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response: Response = self.client.post(f'/users/{self.regular_user.pk}/ban/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(User.objects.filter(pk=self.regular_user.pk).exists())
         banned_user = User.objects.filter(email='regular_user@example.com', banned=True).first()
         self.assertIsNotNone(banned_user)
@@ -191,8 +196,8 @@ class TestUserBan(APITestCase):
 
     def test_successful_ban_by_moderator(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.post(f'/user/ban/{self.regular_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response: Response = self.client.post(f'/users/{self.regular_user.pk}/ban/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(User.objects.filter(pk=self.regular_user.pk).exists())
         banned_user = User.objects.filter(email='regular_user@example.com', banned=True).first()
         self.assertIsNotNone(banned_user)
@@ -201,13 +206,13 @@ class TestUserBan(APITestCase):
 
     def test_attempt_ban_moderator_by_another_moderator(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.post(f'/user/ban/{self.another_moderator.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.another_moderator.pk}/ban/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_successful_ban_moderator_by_admin(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        response: Response = self.client.post(f'/user/ban/{self.another_moderator.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response: Response = self.client.post(f'/users/{self.another_moderator.pk}/ban/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(User.objects.filter(pk=self.another_moderator.pk).exists())
         banned_user = User.objects.filter(email='moderator2@example.com', banned=True).first()
         self.assertIsNotNone(banned_user)
@@ -216,9 +221,9 @@ class TestUserBan(APITestCase):
 
     def test_attempt_ban_already_banned_user(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.post(f'/user/ban/{self.regular_user.pk}', format='json', **headers)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        response: Response = self.client.post(f'/user/ban/{self.regular_user.pk}', format='json', **headers)
+        response: Response = self.client.post(f'/users/{self.regular_user.pk}/ban/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        response: Response = self.client.post(f'/users/{self.regular_user.pk}/ban/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
@@ -243,24 +248,20 @@ class TestDismissReports(APITestCase):
 
     def test_successful_dismiss_reports_by_admin(self):
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
-        response: Response = self.client.delete(
-            f'/user/dismiss-reports/{self.regular_user.pk}', format='json', **headers
-        )
+        response: Response = self.client.delete(f'/users/{self.regular_user.pk}/reports/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(UserReport.objects.filter(reported=self.regular_user).exists())
 
     def test_successful_dismiss_reports_by_moderator(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.delete(
-            f'/user/dismiss-reports/{self.regular_user.pk}', format='json', **headers
-        )
+        response: Response = self.client.delete(f'/users/{self.regular_user.pk}/reports/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(UserReport.objects.filter(reported=self.regular_user).exists())
 
     def test_attempt_dismiss_reports_for_moderator_by_another_moderator(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
         response: Response = self.client.delete(
-            f'/user/dismiss-reports/{self.another_moderator.pk}', format='json', **headers
+            f'/users/{self.another_moderator.pk}/reports/', format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(UserReport.objects.filter(reported=self.another_moderator).exists())
@@ -269,16 +270,14 @@ class TestDismissReports(APITestCase):
         UserReport.objects.create(user=self.regular_user, reported=self.another_moderator)
         headers = {'HTTP_ADMINCODE': 'TEST_ADMIN_CODE'}
         response: Response = self.client.delete(
-            f'/user/dismiss-reports/{self.another_moderator.pk}', format='json', **headers
+            f'/users/{self.another_moderator.pk}/reports/', format='json', **headers
         )
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(UserReport.objects.filter(reported=self.another_moderator).exists())
 
     def test_attempt_dismiss_reports_for_banned_user(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.delete(
-            f'/user/dismiss-reports/{self.banned_user.pk}', format='json', **headers
-        )
+        response: Response = self.client.delete(f'/users/{self.banned_user.pk}/reports/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
@@ -321,11 +320,11 @@ class TestUserDetail(APITestCase):
         media_utils.delete_test_media()
 
     def test_regular_user_request(self):
-        response: Response = self.client.get(f'/user/detail/{self.regular_user.pk}', format='json')
+        response: Response = self.client.get(f'/users/{self.regular_user.pk}/', format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         expected_data = {
             'id': self.regular_user.pk,
-            'photo': self.regular_user.photo.url,
+            'photo': api_url(self.regular_user.photo.url),
             'name': self.regular_user.name,
             'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
@@ -337,11 +336,11 @@ class TestUserDetail(APITestCase):
 
     def test_moderator_request(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.get(f'/user/detail/{self.regular_user.pk}', format='json', **headers)
+        response: Response = self.client.get(f'/users/{self.regular_user.pk}/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         expected_data = {
             'id': self.regular_user.pk,
-            'photo': self.regular_user.photo.url,
+            'photo': api_url(self.regular_user.photo.url),
             'name': self.regular_user.name,
             'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
@@ -355,14 +354,14 @@ class TestUserDetail(APITestCase):
         self.assertEqual(response.data, expected_data)
 
     def test_request_for_non_existent_user(self):
-        response: Response = self.client.get('/user/detail/99999', format='json')
+        response: Response = self.client.get('/users/99999/', format='json')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_request_for_banned_user(self):
         banned_user = User.objects.create(
             email='banned_user@example.com', name='Banned User', banned=True, email_verified_at=timezone.now()
         )
-        response: Response = self.client.get(f'/user/detail/{banned_user.pk}', format='json')
+        response: Response = self.client.get(f'/users/{banned_user.pk}/', format='json')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
@@ -393,11 +392,11 @@ class TestUserSelfDetail(APITestCase):
 
     def test_self_detail(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.regular_user_token}'}
-        response: Response = self.client.get('/user/self-detail', format='json', **headers)
+        response: Response = self.client.get('/users/me/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         expected_data = {
             'id': self.regular_user.pk,
-            'photo': self.regular_user.photo.url,
+            'photo': api_url(self.regular_user.photo.url),
             'name': self.regular_user.name,
             'created_at': api_datetime(self.regular_user.created_at),
             'about': self.regular_user.about,
@@ -415,10 +414,62 @@ class TestUserSelfDetail(APITestCase):
         self.regular_user.email_verified_at = timezone.now()
         self.regular_user.save()
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.regular_user_token}'}
-        response: Response = self.client.get('/user/self-detail', format='json', **headers)
+        response: Response = self.client.get('/users/me/', format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data['verified'])
 
     def test_self_detail_unauthenticated(self):
-        response: Response = self.client.get('/user/self-detail', format='json')
+        response: Response = self.client.get('/users/me/', format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TestUserStats(APITestCase):
+    def setUp(self):
+        self.author = User.objects.create(email='author@example.com', name='Author')
+        self.rater = User.objects.create(email='rater@example.com', name='Rater')
+
+    def recipe(self, submit_status=SubmitStatuses.ACCEPTED):
+        return Recipe.objects.create(
+            user=self.author, name='Recipe', title='Title', prep_time=10, calories=10, submit_status=submit_status
+        )
+
+    def test_recipe_count_counts_only_published_recipes(self):
+        self.recipe()
+        for submit_status in (SubmitStatuses.UNSUBMITTED, SubmitStatuses.SUBMITTED, SubmitStatuses.DENIED):
+            self.recipe(submit_status)
+        response: Response = self.client.get(f'/users/{self.author.pk}/', format='json')
+        self.assertEqual(response.data['recipe_count'], 1)
+
+    def test_avg_rating_counts_repeated_stars(self):
+        # 5, 5, 1 averages 3.67; averaging distinct values would give 3.0.
+        for i, stars in enumerate((5, 5, 1)):
+            rater = User.objects.create(email=f'rater{i}@example.com', name='Rater')
+            Rating.objects.create(user=rater, recipe=self.recipe(), stars=stars)
+        response: Response = self.client.get(f'/users/{self.author.pk}/', format='json')
+        self.assertAlmostEqual(response.data['avg_rating'], 11 / 3)
+        self.assertEqual(response.data['rating_count'], 3)
+
+    def test_avg_rating_is_null_without_ratings(self):
+        response: Response = self.client.get(f'/users/{self.author.pk}/', format='json')
+        self.assertIsNone(response.data['avg_rating'])
+        self.assertEqual(response.data['rating_count'], 0)
+
+
+class TestReportSelf(APITestCase):
+    def test_cannot_report_yourself(self):
+        user = User.objects.create(email='user@example.com', name='User')
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {security.generate_token(user)}'}
+        response: Response = self.client.post(f'/users/{user.pk}/report/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data, {'non_field_errors': ['you cannot report yourself.']})
+        self.assertFalse(UserReport.objects.exists())
+
+
+class TestBanPermissions(APITestCase):
+    def test_regular_user_cannot_ban(self):
+        user = User.objects.create(email='user@example.com', name='User')
+        target = User.objects.create(email='target@example.com', name='Target')
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {security.generate_token(user)}'}
+        response: Response = self.client.post(f'/users/{target.pk}/ban/', format='json', **headers)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(User.objects.filter(pk=target.pk, banned=False).exists())

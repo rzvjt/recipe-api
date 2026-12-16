@@ -32,6 +32,7 @@ TIME_ZONE = 'UTC'
 INSTALLED_APPS = [
     'recipes',
     'rest_framework',
+    'django_filters',
 ]
 
 MIDDLEWARE = [
@@ -51,7 +52,11 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'recipes.utils.exception.handler',
     # Used by the generic views and viewsets; content quotas are declared per view (recipes.throttling).
     'DEFAULT_PAGINATION_CLASS': 'recipes.pagination.PageNumberPagination',
-    'DEFAULT_FILTER_BACKENDS': ['recipes.filters.WindowedOrderingFilter'],
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'recipes.filters.NormalizedSearchFilter',
+        'recipes.filters.WindowedOrderingFilter',
+    ],
 }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -109,6 +114,15 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 }
 
+# Cache: used by the request-rate throttles (login). A database table, so limits are shared across
+# worker processes without extra infrastructure; create it with `manage.py createcachetable`.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'cache',
+    }
+}
+
 # Base URL of the separate frontend that emailed links point to (verify-email, reset-password pages).
 APP_FRONTEND_URL = environ.get('APP_FRONTEND_URL', 'https://example.com')
 
@@ -128,6 +142,10 @@ APP_LIMIT_RECIPES = (5, 24)
 APP_LIMIT_RECIPES_MODERATOR = (20, 24)
 APP_LIMIT_RATINGS = (15, 24)
 APP_LIMIT_REPORTS = (15, 24)
+
+# Request rates for login attempts (DRF rate syntax), per client IP and per email address tried.
+APP_RATE_LOGIN_PER_IP = '20/min'
+APP_RATE_LOGIN_PER_EMAIL = '5/min'
 
 # Logging handler is pluggable: APP_LOG_HANDLER is the dotted path to any logging.Handler
 # subclass, APP_LOG_HANDLER_OPTIONS is a JSON dict of constructor kwargs.
