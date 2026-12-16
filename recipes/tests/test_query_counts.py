@@ -15,10 +15,9 @@ class TestListQueryCounts(APITestCase):
     """
     The number of queries a list endpoint runs must not grow with the number of rows it returns.
 
-    Both tests are expected to fail until the N+1 queries in the list serializers are fixed
-    (per-row lookups for photo, favoured, liked and the nested user/recipe). Measured when
-    added: recipes 6 queries for 1 row vs 33 for 10, ratings 8 vs 53. When they start
-    passing, unittest reports an unexpected success and the run fails: remove @expectedFailure.
+    The rating test is expected to fail until 4.7 fixes the per-row lookups in the rating list
+    (measured when added: 8 queries for 1 row vs 53 for 10). When it starts passing, unittest
+    reports an unexpected success and the run fails: remove @expectedFailure.
     """
 
     def setUp(self):
@@ -55,9 +54,8 @@ class TestListQueryCounts(APITestCase):
         self.assertEqual(count, 10)
         self.assertEqual(queries_for_ten, queries_for_one)
 
-    @expectedFailure
-    def test_recipe_filter(self):
-        self.assert_constant_queries('/recipe/filter/paged')
+    def test_recipe_list(self):
+        self.assert_constant_queries('/recipes/')
 
     @expectedFailure
     def test_rating_filter(self):

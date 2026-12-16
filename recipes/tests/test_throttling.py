@@ -28,7 +28,7 @@ class TestRecipeQuota(APITestCase):
     def create_recipe(self, **overrides):
         data = {'name': 'Recipe', 'title': 'Recipe title long enough', 'prep_time': 5, 'calories': 50}
         data['categories'] = [self.category.pk]
-        return self.client.post('/recipe', data={**data, **overrides}, format='json', **self.headers)
+        return self.client.post('/recipes/', data={**data, **overrides}, format='json', **self.headers)
 
     def existing_recipe(self, created_at=None):
         return Recipe.objects.create(
@@ -76,7 +76,7 @@ class TestRecipeQuota(APITestCase):
     def test_only_creation_is_limited(self):
         recipe = self.existing_recipe()
         self.existing_recipe()
-        response = self.client.put(f'/recipe/{recipe.pk}', data={'name': 'Renamed'}, format='json', **self.headers)
+        response = self.client.patch(f'/recipes/{recipe.pk}/', data={'name': 'Renamed'}, format='json', **self.headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     @override_settings(APP_LIMIT_RECIPES_MODERATOR=(3, 24))
@@ -119,7 +119,7 @@ class TestQuotaWithoutSlots(APITestCase):
     @override_settings(APP_LIMIT_RECIPES=(0, 24))
     def test_zero_limit_blocks_without_retry_after(self):
         user = User.objects.create(email='user@example.com', name='Regular User', email_verified_at=timezone.now())
-        request = APIRequestFactory().post('/recipe')
+        request = APIRequestFactory().post('/recipes/')
         drf_request = Request(request)
         drf_request.user = user
         throttle = RecipeQuota()

@@ -1058,14 +1058,14 @@ class TestRecipeFilter(APITestCase):
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         expected_recipe = {
             'id': self.recipe1.pk,
             'name': 'Recipe 1',
             'title': 'Great Recipe 1',
-            'photo': RecipePhoto.objects.filter(recipe=self.recipe1, number=1).first().photo.url,
+            'photo': api_url(RecipePhoto.objects.filter(recipe=self.recipe1, number=1).first().photo.url),
             'created_at': api_datetime(self.recipe1.created_at),
             'deny_message': None,
             'favoured': True,
@@ -1086,32 +1086,32 @@ class TestRecipeFilter(APITestCase):
     def test_submit_status(self):
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         params = {'submit_status': SubmitStatuses.DENIED, 'page': 1, 'page_size': 5}
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params['user'] = self.test_user.pk
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['id'], self.recipe2.pk)
         self.assertEqual(response.data['results'][0]['deny_message'], 'This Recipe is denied')
         headers = {}
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params['user'] = self.user3.pk
         params['submit_status'] = SubmitStatuses.SUBMITTED
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
         params.pop('user')
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.moderator_token}'}
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['id'], self.recipe7.pk)
         params['submit_status'] = SubmitStatuses.DENIED
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {'submit_status': ['invalid submit_status value.']})
 
@@ -1122,23 +1122,23 @@ class TestRecipeFilter(APITestCase):
             'prep_time_limit': 100,
             'calories_limit': 600,
             'servings': 2,
-            'order_by': ['-created_at', '-name'],
+            'ordering': '-created_at,-name',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 2)
         self.assertEqual(response.data['results'][0]['id'], self.recipe4.pk)
         self.assertEqual(response.data['results'][1]['id'], self.recipe6.pk)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {self.user_token}'}
         params = {
-            'categories': [self.category2.pk, self.category3.pk],
-            'order_by': ['created_at', 'name'],
+            'categories': f'{self.category2.pk},{self.category3.pk}',
+            'ordering': 'created_at,name',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 2)
         self.assertEqual(response.data['results'][0]['id'], self.recipe6.pk)
@@ -1150,34 +1150,34 @@ class TestRecipeFilter(APITestCase):
             'favoured': True,
             'sufficient_ingredients': True,
             'servings': 3,
-            'order_by': ['name'],
+            'ordering': 'name',
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 2)
         self.assertEqual(response.data['results'][0]['id'], self.recipe1.pk)
         self.assertEqual(response.data['results'][1]['id'], self.recipe3.pk)
         params['servings'] = 6
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['results'][0]['id'], self.recipe1.pk)
         params['servings'] = 7
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json', **headers)
+        response: Response = self.client.get('/recipes/', params, format='json', **headers)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 0)
 
     def test_ordering(self):
         params = {
-            'order_by': ['-rating_count', '-created_at', 'name'],
-            'order_time_window': 5,
-            'search_string': "great's",
+            'ordering': '-rating_count,-created_at,name',
+            'window': 5,
+            'search': "great's",
             'page': 1,
             'page_size': 5,
         }
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json')
+        response: Response = self.client.get('/recipes/', params, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 4)
         self.assertEqual(response.data['results'][0]['id'], self.recipe6.pk)
@@ -1188,8 +1188,8 @@ class TestRecipeFilter(APITestCase):
         self.assertEqual(response.data['results'][2]['rating_count'], 0)
         self.assertEqual(response.data['results'][3]['id'], self.recipe3.pk)
         self.assertEqual(response.data['results'][3]['rating_count'], 3)
-        params = {'order_by': ['-avg_rating', '-created_at', 'name'], 'order_time_window': 5, 'page': 1, 'page_size': 5}
-        response: Response = self.client.get('/recipe/filter/paged', params, format='json')
+        params = {'ordering': '-avg_rating,-created_at,name', 'window': 5, 'page': 1, 'page_size': 5}
+        response: Response = self.client.get('/recipes/', params, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 5)
         self.assertEqual(response.data['results'][0]['id'], self.recipe1.pk)

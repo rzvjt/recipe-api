@@ -110,7 +110,7 @@ Full endpoint reference: [ENDPOINTS.md](ENDPOINTS.md).
 
 Fetch a recipe (Authorization optional but enriches the response with `favoured`, `cookable_portions`, etc.):
 ```bash
-curl -X GET http://localhost:8000/recipe/detail/23 \
+curl -X GET http://localhost:8000/recipes/23/ \
     -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 

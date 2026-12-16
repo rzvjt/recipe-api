@@ -35,6 +35,12 @@ class Recipe(Timestamped):
     def __str__(self):
         return self.name
 
+    def mark_edited(self):
+        """Any change to the content takes the recipe back to a draft that has to be submitted again."""
+        self.submit_status = SubmitStatuses.UNSUBMITTED
+        self.deny_message = None
+        self.save(update_fields=['submit_status', 'deny_message'])
+
 
 class RecipePhoto(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='recipephoto')

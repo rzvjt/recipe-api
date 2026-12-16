@@ -2,357 +2,288 @@ import logging
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Avg, Count, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Q, Subquery, Value
-from django.http import Http404
-from rest_framework import status
-from rest_framework.generics import get_object_or_404 as get
-from rest_framework.request import Request
+from django.db.models import DecimalField, F, OuterRef, Prefetch, Q, Subquery, Value
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import APIException, NotFound
+from rest_framework.generics import get_object_or_404
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
-import recipes.serializers.categorical as categorical_serializers
+import recipes.queries as queries
 import recipes.serializers.recipe as serializers
-import recipes.utils.filtering as filtering
-import recipes.utils.permission as permission
-import recipes.utils.validation as validation
-from recipes.models.categorical import Category, Ingredient, UserIngredient
-from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto
-from recipes.models.recipe import SubmitStatuses as Statuses
+from recipes.filters import RecipeFilterSet
+from recipes.models.categorical import Ingredient, UserIngredient
+from recipes.models.recipe import Recipe, RecipeIngredient, RecipeInstruction, RecipePhoto, SubmitStatuses
 from recipes.models.user import User
-from recipes.throttling import RatingQuota, RecipeQuota
+from recipes.permissions import IsAdminOrModerator, IsVerified, is_admin, is_moderator
+from recipes.throttling import RecipeQuota
+from recipes.views.base import ActionConfigMixin, actor
 
 log = logging.getLogger(__name__)
 
 
-class RecipeView(APIView):
-    throttle_classes = [RecipeQuota]
-
-    @transaction.atomic
-    def post(self, request: Request):
-        user: User = permission.verified(request)
-        serializer = serializers.RecipeSerializer(user=user, data=request.data)
-        recipe: Recipe = validation.serializer(serializer).save()
-        log.info(f'Recipe created - recipe {recipe.pk}, user {user.pk}')
-        return Response({'id': recipe.pk}, status=status.HTTP_201_CREATED)
-
-    @transaction.atomic
-    def put(self, request: Request, recipe_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
-        serializer = serializers.RecipeSerializer(instance=recipe, data=request.data, partial=True)
-        validation.serializer(serializer).save()
-        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
-
-    @transaction.atomic
-    def delete(self, request: Request, recipe_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
-        recipe.delete()
-        log.info(f'Recipe deleted - recipe {recipe_id}, user {user.pk}')
-        return Response({}, status=status.HTTP_204_NO_CONTENT)
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = 'the recipe is not in a state that allows this.'
+    default_code = 'conflict'
 
 
-class RecipePhotoView(APIView):
-    @transaction.atomic
-    def post(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=id, user=user)
-        serializer = serializers.RecipePhotoCreateSerializer(recipe=recipe, data=request.data)
-        validation.serializer(serializer).save()
-        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_201_CREATED)
-
-    @transaction.atomic
-    def put(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        photo: RecipePhoto = get(RecipePhoto, pk=id, recipe__user=user)
-        serializer = serializers.RecipePhotoUpdateSerializer(instance=photo, data=request.data, partial=True)
-        validation.serializer(serializer).save()
-        log.info(f'Recipe updated - recipe {photo.recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
-
-    @transaction.atomic
-    def delete(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        photo: RecipePhoto = get(RecipePhoto, pk=id, recipe__user=user)
-        for phto in RecipePhoto.objects.filter(recipe=photo.recipe, number__gt=photo.number):
-            phto.number -= 1
-            phto.save()
-        photo.delete()
-        photo.recipe.submit_status = Statuses.UNSUBMITTED
-        photo.recipe.deny_message = None
-        photo.recipe.save()
-        log.info(f'Recipe updated - recipe {photo.recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_204_NO_CONTENT)
+# Actions that change the recipe or its parts: only on the requester's own recipes.
+OWNER_ACTIONS = {
+    'partial_update',
+    'destroy',
+    'add_photo',
+    'photo',
+    'add_instruction',
+    'instruction',
+    'ingredient',
+    'submit',
+}
 
 
-class RecipeInstructionView(APIView):
-    @transaction.atomic
-    def post(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=id, user=user)
-        serializer = serializers.RecipeInstructionCreateSerializer(recipe=recipe, data=request.data)
-        validation.serializer(serializer).save()
-        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_201_CREATED)
+class RecipeViewSet(
+    ActionConfigMixin,
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    GET  /recipes/                 published recipes; filters in RecipeFilterSet, ?search=, ?ordering=, ?window=
+    POST /recipes/                 new draft (verified users, daily quota)
+    GET|PATCH|DELETE /recipes/{id}/
+    POST /recipes/{id}/photos/                 PATCH|DELETE /recipes/{id}/photos/{photo_id}/
+    POST /recipes/{id}/instructions/           PATCH|DELETE /recipes/{id}/instructions/{instruction_id}/
+    PUT|DELETE /recipes/{id}/ingredients/{ingredient_id}/
+    POST /recipes/{id}/submit/ | accept/ | deny/ | cook/
+    PUT|DELETE /recipes/{id}/favourite/
 
-    @transaction.atomic
-    def put(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        instruction: RecipeInstruction = get(RecipeInstruction, pk=id, recipe__user=user)
-        serializer = serializers.RecipeInstructionUpdateSerializer(
-            instance=instruction, data=request.data, partial=True
+    Any edit turns the recipe back into an unsubmitted draft.
+    """
+
+    lookup_value_regex = r'\d+'
+    permission_classes = [AllowAny]
+    permission_classes_by_action = {
+        **{name: [IsVerified] for name in OWNER_ACTIONS},
+        'create': [IsVerified],
+        'cook': [IsVerified],
+        'favourite': [IsVerified],
+        'accept': [IsAdminOrModerator],
+        'deny': [IsAdminOrModerator],
+    }
+    throttle_classes = []
+    throttle_classes_by_action = {'create': [RecipeQuota]}
+    filterset_class = RecipeFilterSet
+    search_fields = ['name', 'title']
+    ordering_fields = ['name', 'rating_count', 'avg_rating', 'prep_time', 'calories', 'created_at']
+    windowed_ordering = {'rating_count': queries.recipe_rating_count, 'avg_rating': queries.recipe_avg_rating}
+
+    def get_ordering_fields(self, request):
+        return self.ordering_fields
+
+    def get_user(self):
+        user = self.request.user
+        return user if isinstance(user, User) else None
+
+    def visible(self):
+        """What the requester may read: published recipes, their own, and submitted ones for staff."""
+        user = self.get_user()
+        condition = Q(submit_status=SubmitStatuses.ACCEPTED)
+        if user is not None:
+            condition |= Q(user=user)
+        if is_admin(self.request) or is_moderator(self.request):
+            condition |= Q(submit_status=SubmitStatuses.SUBMITTED)
+        return Recipe.objects.filter(condition)
+
+    def get_queryset(self):
+        if self.action in OWNER_ACTIONS:
+            return Recipe.objects.filter(user=self.request.user)
+        if self.action in ('cook', 'favourite'):
+            return Recipe.objects.filter(submit_status=SubmitStatuses.ACCEPTED)
+        return self.readable(detail=self.action != 'list')
+
+    def readable(self, detail: bool):
+        recipes = self.visible().select_related('user').annotate(**queries.recipe_stats(self.get_user()))
+        if not detail:
+            return recipes
+        return recipes.annotate(**queries.recipe_detail_stats()).prefetch_related(
+            'categories',
+            Prefetch('recipephoto', queryset=RecipePhoto.objects.order_by('number')),
+            Prefetch('recipeinstruction', queryset=RecipeInstruction.objects.order_by('number')),
+            Prefetch('recipeingredient', queryset=RecipeIngredient.objects.select_related('ingredient').order_by('pk')),
         )
-        validation.serializer(serializer).save()
-        log.info(f'Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
+
+    def filter_queryset(self, queryset):
+        # The list filters (status defaults to published, ...) are for listing only: detail actions look up by id.
+        return super().filter_queryset(queryset) if self.action == 'list' else queryset
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return serializers.RecipeListSerializer
+        if self.action in ('create', 'partial_update'):
+            return serializers.RecipeWriteSerializer
+        return serializers.RecipeDetailSerializer
+
+    def detail_data(self, recipe: Recipe):
+        """The recipe as GET /recipes/{id}/ shows it."""
+        recipe = self.readable(detail=True).get(pk=recipe.pk)
+        return serializers.RecipeDetailSerializer(recipe, context=self.get_serializer_context()).data
 
     @transaction.atomic
-    def delete(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        instruction: RecipeInstruction = get(RecipeInstruction, pk=id, recipe__user=user)
-        for instr in RecipeInstruction.objects.filter(recipe=instruction.recipe, number__gt=instruction.number):
-            instr.number -= 1
-            instr.save()
-        instruction.delete()
-        instruction.recipe.submit_status = Statuses.UNSUBMITTED
-        instruction.recipe.deny_message = None
-        instruction.recipe.save()
-        log.info(f'Recipe updated - recipe {instruction.recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_204_NO_CONTENT)
-
-
-class RecipeIngredientView(APIView):
-    @transaction.atomic
-    def post(self, request: Request, recipe_id: int, ingredient_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
-        ingredient: Ingredient = get(Ingredient, pk=ingredient_id)
-        serializer = categorical_serializers.AmountSerializer(data=request.data)
-        vdata = validation.serializer(serializer).validated_data
-        try:
-            recipe_ingredient = RecipeIngredient.objects.get(recipe=recipe, ingredient=ingredient)
-            recipe_ingredient.amount += vdata['amount']
-            if recipe_ingredient.amount <= 0:
-                recipe_ingredient.delete()
-                response_status = status.HTTP_204_NO_CONTENT
-            else:
-                data = {'amount': recipe_ingredient.amount}
-                serializer = categorical_serializers.AmountValueSerializer(data=data)
-                validation.serializer(serializer)
-                recipe_ingredient.save()
-                response_status = status.HTTP_200_OK
-        except RecipeIngredient.DoesNotExist:
-            serializer = serializers.RecipeIngredientSerializer(recipe=recipe, ingredient=ingredient, data=vdata)
-            validation.serializer(serializer).save()
-            response_status = status.HTTP_201_CREATED
-        recipe.submit_status = Statuses.UNSUBMITTED
-        recipe.deny_message = None
-        recipe.save()
-        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=response_status)
+    def create(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        recipe = serializer.save(user=request.user)
+        log.info('Recipe created - recipe %s, user %s', recipe.pk, request.user.pk)
+        return Response(self.detail_data(recipe), status=status.HTTP_201_CREATED)
 
     @transaction.atomic
-    def delete(self, request: Request, recipe_id: int, ingredient_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, user=user)
-        recipe_ingredient: RecipeIngredient = get(RecipeIngredient, recipe=recipe, ingredient=ingredient_id)
-        recipe_ingredient.delete()
-        recipe.submit_status = Statuses.UNSUBMITTED
-        recipe.deny_message = None
-        recipe.save()
-        log.info(f'Recipe updated - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_204_NO_CONTENT)
+    def partial_update(self, request, pk=None):
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        recipe = serializer.save()
+        log.info('Recipe updated - recipe %s, user %s', recipe.pk, request.user.pk)
+        return Response(self.detail_data(recipe))
 
+    def perform_destroy(self, instance):
+        recipe_id = instance.pk
+        instance.delete()
+        log.info('Recipe deleted - recipe %s, user %s', recipe_id, self.request.user.pk)
 
-class RecipeSubmitView(APIView):
-    @transaction.atomic
-    def put(self, request: Request, recipe_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, user=user, submit_status=Statuses.UNSUBMITTED)
-        serializer = serializers.RecipeSubmitSerializer(recipe=recipe, data={})
-        validation.serializer(serializer)
-        recipe.submit_status = Statuses.ACCEPTED if user.moderator else Statuses.SUBMITTED
-        recipe.save()
-        log.info(f'Recipe submitted - recipe {recipe.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
+    # Photos and instructions
 
-
-class RecipeAcceptView(APIView):
-    @transaction.atomic
-    def put(self, request: Request, recipe_id: int):
-        permission.admin_or_moderator(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.SUBMITTED)
-        recipe.submit_status = Statuses.ACCEPTED
-        recipe.save()
-        log.info(f'Recipe accepted - recipe {recipe.pk}, moderator {permission.user_id(request)}')
-        return Response({}, status=status.HTTP_200_OK)
-
-
-class RecipeDenyView(APIView):
-    @transaction.atomic
-    def put(self, request: Request, recipe_id: int):
-        permission.admin_or_moderator(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.SUBMITTED)
-        serializer = serializers.RecipeDenySerializer(instance=recipe, data=request.data)
-        validation.serializer(serializer).save()
-        log.info(f'Recipe denied - recipe {recipe.pk}, moderator {permission.user_id(request)}')
-        return Response({}, status=status.HTTP_200_OK)
-
-
-class RecipeCookView(APIView):
-    @transaction.atomic
-    def post(self, request: Request, recipe_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.ACCEPTED)
-        serializer = serializers.RecipeCookSerializer(user=user, recipe=recipe, data=request.data)
-        servings_value = Value(
-            validation.serializer(serializer).validated_data['servings'], output_field=DecimalField()
+    def add_part(self, serializer_class):
+        recipe = self.get_object()
+        serializer = serializer_class(
+            data=self.request.data, context={**self.get_serializer_context(), 'recipe': recipe}
         )
-        subquery = RecipeIngredient.objects.filter(recipe=recipe, ingredient=OuterRef('ingredient'))
-        subquery = Subquery(subquery.values('amount'), output_field=DecimalField())
-        query = UserIngredient.objects.filter(user=user, ingredient__recipeingredient__recipe=recipe)
-        query.update(amount=F('amount') - subquery * servings_value)
-        UserIngredient.objects.filter(user=user, amount=Decimal(0)).delete()
-        log.info(f'User inventory updated - user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        log.info('Recipe updated - recipe %s, user %s', recipe.pk, self.request.user.pk)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-
-class RecipeFavourView(APIView):
-    @transaction.atomic
-    def post(self, request: Request, recipe_id: int):
-        user: User = permission.verified(request)
-        recipe: Recipe = get(Recipe, pk=recipe_id, submit_status=Statuses.ACCEPTED)
-        favoured = recipe.favoured_by.filter(pk=user.pk).exists()
-        if favoured:
-            recipe.favoured_by.remove(user)
+    def change_part(self, serializer_class, part_id):
+        recipe = self.get_object()
+        part = get_object_or_404(serializer_class.Meta.model, pk=part_id, recipe=recipe)
+        if self.request.method == 'DELETE':
+            serializer_class.delete(part)
+            response = Response(status=status.HTTP_204_NO_CONTENT)
         else:
-            recipe.favoured_by.add(user)
-        return Response({}, status=status.HTTP_200_OK)
+            context = {**self.get_serializer_context(), 'recipe': recipe}
+            serializer = serializer_class(part, data=self.request.data, partial=True, context=context)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            response = Response(serializer.data)
+        log.info('Recipe updated - recipe %s, user %s', recipe.pk, self.request.user.pk)
+        return response
 
-
-class RecipeDetailView(APIView):
-    def get(self, request: Request, recipe_id):
-        user = request.user
-        recipe: Recipe = get(Recipe, pk=recipe_id)
-        if recipe.user == user:
-            valid_statuses = [Statuses.UNSUBMITTED, Statuses.SUBMITTED, Statuses.DENIED, Statuses.ACCEPTED]
-        elif permission.is_admin_or_moderator(request):
-            valid_statuses = [Statuses.SUBMITTED, Statuses.ACCEPTED]
-        else:
-            valid_statuses = [Statuses.ACCEPTED]
-        if recipe.submit_status not in valid_statuses:
-            raise Http404()
-        serializer = serializers.RecipeData(instance=recipe, user=user)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-class RecipeFilterView(APIView):
-    def get(self, request: Request):
-        user = request.user
-        serializer = serializers.RecipeFilter(request=request, data=request.query_params)
-        vdata = validation.serializer(serializer).validated_data
-        if 'submit_status' in vdata:
-            qryset = Recipe.objects.filter(submit_status=vdata['submit_status'])
-        else:
-            qryset = Recipe.objects.filter(submit_status=Statuses.ACCEPTED)
-        if isinstance(user, User):
-            if vdata['favourite_category']:
-                qryset = qryset.filter(categories__in=Category.objects.filter(favoured_by=user)).distinct()
-            if vdata['favoured']:
-                qryset = qryset.filter(favoured_by=user)
-            if vdata['sufficient_ingredients']:
-                servings_value = Value(vdata['servings'], output_field=DecimalField())
-                expression = ExpressionWrapper(OuterRef('amount') * servings_value, output_field=DecimalField())
-                subq = UserIngredient.objects.filter(
-                    user=user, ingredient=OuterRef('ingredient'), amount__gte=expression
-                )
-                qryset = qryset.filter(
-                    ~Exists(RecipeIngredient.objects.filter(recipe_id=OuterRef('pk')).filter(~Exists(subq)))
-                )
-        if 'categories' in vdata and len(vdata['categories']):
-            qryset = qryset.filter(categories__in=vdata['categories']).distinct()
-        if 'user' in vdata:
-            qryset = qryset.filter(user=vdata['user'])
-        if 'calories_limit' in vdata:
-            qryset = qryset.filter(calories__lte=(vdata['calories_limit'] / vdata['servings']))
-        if 'prep_time_limit' in vdata:
-            qryset = qryset.filter(prep_time__lte=vdata['prep_time_limit'])
-        if 'search_string' in vdata:
-            qryset = filtering.search(qryset, ['name', 'title'], vdata['search_string'])
-        qryset = qryset.annotate(rating_count=Count('rating', distinct=True))
-        qryset = qryset.annotate(avg_rating=Avg('rating__stars', distinct=True))
-        replace = {'rating_count': (Count, 'rating', 'rating'), 'avg_rating': (Avg, 'rating__stars', 'rating')}
-        qryset = filtering.order_by(qryset, vdata, **replace)
-        result = filtering.paginate(qryset, vdata, lambda qs: serializers.RecipeBaseData(qs, user=user, many=True).data)
-        return Response(result, status=status.HTTP_200_OK)
-
-
-class RatingView(APIView):
-    throttle_classes = [RatingQuota]
-
+    @action(detail=True, methods=['post'], url_path='photos')
     @transaction.atomic
-    def post(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        request.data['recipe'] = id
-        serializer = serializers.RatingCreateSerializer(user=user, data=request.data)
-        rating: Rating = validation.serializer(serializer).save()
-        log.info(f'Rating created - rating {rating.pk}, user {user.pk}')
-        return Response({'id': rating.pk}, status=status.HTTP_201_CREATED)
+    def add_photo(self, request, pk=None):
+        return self.add_part(serializers.RecipePhotoSerializer)
 
+    @action(detail=True, methods=['patch', 'delete'], url_path=r'photos/(?P<photo_id>\d+)')
     @transaction.atomic
-    def put(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        rating: Rating = get(Rating, pk=id, user=user)
-        serializer = serializers.RatingUpdateSerializer(instance=rating, data=request.data, partial=True)
-        validation.serializer(serializer).save()
-        log.info(f'Rating updated - rating {rating.pk}, user {user.pk}')
-        return Response({}, status=status.HTTP_200_OK)
+    def photo(self, request, pk=None, photo_id=None):
+        return self.change_part(serializers.RecipePhotoSerializer, photo_id)
 
+    @action(detail=True, methods=['post'], url_path='instructions')
     @transaction.atomic
-    def delete(self, request: Request, id: int):
-        user: User = permission.verified(request)
-        rating: Rating = get(Rating, pk=id, user=user)
-        rating.delete()
-        log.info(f'Rating deleted - rating {id}, user {user.pk}')
-        return Response({}, status=status.HTTP_204_NO_CONTENT)
+    def add_instruction(self, request, pk=None):
+        return self.add_part(serializers.RecipeInstructionSerializer)
 
-
-class RatingLikeView(APIView):
+    @action(detail=True, methods=['patch', 'delete'], url_path=r'instructions/(?P<instruction_id>\d+)')
     @transaction.atomic
-    def post(self, request: Request, rating_id: int):
-        user: User = permission.user(request)
-        rating: Rating = get(Rating, pk=rating_id, recipe__submit_status=Statuses.ACCEPTED)
-        liked = rating.liked_by.filter(pk=user.pk).exists()
-        if liked:
-            rating.liked_by.remove(user)
+    def instruction(self, request, pk=None, instruction_id=None):
+        return self.change_part(serializers.RecipeInstructionSerializer, instruction_id)
+
+    # Ingredients
+
+    @action(detail=True, methods=['put', 'delete'], url_path=r'ingredients/(?P<ingredient_id>\d+)')
+    @transaction.atomic
+    def ingredient(self, request, pk=None, ingredient_id=None):
+        recipe = self.get_object()
+        ingredient = get_object_or_404(Ingredient, pk=ingredient_id)
+        entry = RecipeIngredient.objects.filter(recipe=recipe, ingredient=ingredient).first()
+        if request.method == 'DELETE':
+            if entry is None:
+                raise NotFound('the recipe does not use this ingredient.')
+            entry.delete()
+            response = Response(status=status.HTTP_204_NO_CONTENT)
         else:
-            rating.liked_by.add(user)
-        return Response({}, status=status.HTTP_200_OK)
+            context = {**self.get_serializer_context(), 'recipe': recipe}
+            serializer = serializers.RecipeIngredientSerializer(entry, data=request.data, context=context)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(recipe=recipe, ingredient=ingredient)
+            response = Response(serializer.data, status=status.HTTP_200_OK if entry else status.HTTP_201_CREATED)
+        recipe.mark_edited()
+        log.info('Recipe updated - recipe %s, user %s', recipe.pk, request.user.pk)
+        return response
 
+    # Review workflow
 
-class RatingFilterView(APIView):
-    def get(self, request: Request):
-        user = request.user
-        serializer = serializers.RatingFilter(data=request.query_params)
-        vdata = validation.serializer(serializer).validated_data
-        qryset = Rating.objects.filter(recipe__submit_status=Statuses.ACCEPTED)
-        if 'recipe' in vdata:
-            serializer = serializers.RatingRecipeData
-            qryset = qryset.filter(recipe=vdata['recipe'])
-        elif 'user' in vdata:
-            serializer = serializers.RatingUserData
-            qryset = qryset.filter(user=vdata['user'])
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def submit(self, request, pk=None):
+        recipe = self.get_object()
+        if recipe.submit_status != SubmitStatuses.UNSUBMITTED:
+            raise Conflict('only an unsubmitted recipe can be submitted.')
+        serializers.RecipeSubmitSerializer(data={}, context={'recipe': recipe}).is_valid(raise_exception=True)
+        # Moderators publish their own recipes directly.
+        recipe.submit_status = SubmitStatuses.ACCEPTED if request.user.moderator else SubmitStatuses.SUBMITTED
+        recipe.save(update_fields=['submit_status'])
+        log.info('Recipe submitted - recipe %s, user %s', recipe.pk, request.user.pk)
+        return Response({'submit_status': recipe.submit_status})
+
+    def get_submitted(self) -> Recipe:
+        recipe = get_object_or_404(self.visible().select_for_update(), pk=self.kwargs['pk'])
+        if recipe.submit_status != SubmitStatuses.SUBMITTED:
+            raise Conflict('only a submitted recipe can be reviewed.')
+        return recipe
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def accept(self, request, pk=None):
+        recipe = self.get_submitted()
+        recipe.submit_status = SubmitStatuses.ACCEPTED
+        recipe.save(update_fields=['submit_status'])
+        log.info('Recipe accepted - recipe %s, moderator %s', recipe.pk, actor(request))
+        return Response({'submit_status': recipe.submit_status})
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def deny(self, request, pk=None):
+        recipe = self.get_submitted()
+        serializer = serializers.RecipeDenySerializer(recipe, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(submit_status=SubmitStatuses.DENIED)
+        log.info('Recipe denied - recipe %s, moderator %s', recipe.pk, actor(request))
+        return Response({'submit_status': SubmitStatuses.DENIED})
+
+    # Users of published recipes
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def cook(self, request, pk=None):
+        """Takes the ingredients for `servings` portions out of the user's inventory."""
+        recipe = self.get_object()
+        serializer = serializers.RecipeCookSerializer(data=request.data, context={'request': request, 'recipe': recipe})
+        serializer.is_valid(raise_exception=True)
+        servings = Value(serializer.validated_data['servings'], output_field=DecimalField())
+        needed = RecipeIngredient.objects.filter(recipe=recipe, ingredient=OuterRef('ingredient')).values('amount')
+        inventory = UserIngredient.objects.filter(user=request.user, ingredient__recipeingredient__recipe=recipe)
+        inventory.update(amount=F('amount') - Subquery(needed, output_field=DecimalField()) * servings)
+        UserIngredient.objects.filter(user=request.user, amount=Decimal(0)).delete()
+        log.info('User inventory updated - user %s', request.user.pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['put', 'delete'])
+    def favourite(self, request, pk=None):
+        if request.method == 'PUT':
+            self.get_object().favoured_by.add(request.user)
         else:
-            serializer = serializers.RatingData
-        if isinstance(user, User) and vdata['liked']:
-            qryset = qryset.filter(liked_by=user)
-        if vdata['has_content']:
-            qryset = qryset.filter(Q(content__isnull=False) | (Q(photo__isnull=False) & ~Q(photo='')))
-        if 'search_string' in vdata:
-            qryset = filtering.search(qryset, ['content'], vdata['search_string'])
-        qryset = qryset.annotate(like_count=Count('liked_by', distinct=True))
-        qryset = filtering.order_by(qryset, vdata)
-        result = filtering.paginate(qryset, vdata, lambda qs: serializer(qs, user=user, many=True).data)
-        return Response(result, status=status.HTTP_200_OK)
+            # Also works for a recipe that was unpublished after being favoured.
+            get_object_or_404(Recipe, pk=pk).favoured_by.remove(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)

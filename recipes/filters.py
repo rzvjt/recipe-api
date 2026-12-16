@@ -2,14 +2,17 @@ import re
 from datetime import timedelta
 
 import django_filters
+from django import forms
 from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 
+import recipes.queries as queries
 from recipes.models.categorical import Category, Ingredient, UserIngredient
+from recipes.models.recipe import Recipe, SubmitStatuses
 from recipes.models.user import User
-from recipes.permissions import is_admin
+from recipes.permissions import is_admin, is_moderator
 
 
 class WindowedOrderingFilter(OrderingFilter):
@@ -140,3 +143,78 @@ class IngredientFilterSet(_PersonalFilterSet):
         if value is None or self.user() is None:
             return queryset
         return queryset.filter(self_recipe_count__gt=0) if value else queryset.filter(self_recipe_count=0)
+
+
+class IntegerFilter(django_filters.NumberFilter):
+    field_class = forms.IntegerField
+
+
+class IntegerInFilter(django_filters.BaseInFilter, IntegerFilter):
+    """?categories=1,2,3"""
+
+
+class RecipeFilterSet(_PersonalFilterSet):
+    """
+    Lists published recipes by default. ?submit_status= picks another status where the requester may see it:
+    any status of their own recipes (with ?user=<their id>), submitted ones for moderators and admins.
+    """
+
+    user = IntegerFilter(field_name='user')
+    submit_status = django_filters.ChoiceFilter(choices=SubmitStatuses.choices, method='filter_noop')
+    categories = IntegerInFilter(method='filter_categories')
+    prep_time_limit = IntegerFilter(field_name='prep_time', lookup_expr='lte', min_value=0)
+    servings = IntegerFilter(method='filter_noop', min_value=1)
+    calories_limit = IntegerFilter(method='filter_calories', min_value=0)
+    favoured = django_filters.BooleanFilter(method='filter_favoured')
+    favourite_category = django_filters.BooleanFilter(method='filter_favourite_category')
+    sufficient_ingredients = django_filters.BooleanFilter(method='filter_sufficient_ingredients')
+
+    class Meta:
+        model = Recipe
+        fields = []
+
+    def servings_value(self) -> int:
+        return self.form.cleaned_data.get('servings') or 1
+
+    def filter_queryset(self, queryset):
+        wanted = self.form.cleaned_data.get('submit_status') or SubmitStatuses.ACCEPTED
+        user = self.user()
+        if user is not None and self.form.cleaned_data.get('user') == user.pk:
+            allowed = set(SubmitStatuses.values)
+        elif is_admin(self.request) or is_moderator(self.request):
+            allowed = {SubmitStatuses.SUBMITTED, SubmitStatuses.ACCEPTED}
+        else:
+            allowed = {SubmitStatuses.ACCEPTED}
+        if wanted not in allowed:
+            raise ValidationError({'submit_status': ['invalid submit_status value.']})
+        return super().filter_queryset(queryset.filter(submit_status=wanted))
+
+    def filter_noop(self, queryset, name, value):
+        return queryset  # read by filter_queryset or other filters
+
+    def filter_categories(self, queryset, name, value):
+        if not value:
+            return queryset
+        in_categories = Recipe.categories.through.objects.filter(recipe=OuterRef('pk'), category__in=value)
+        return queryset.filter(Exists(in_categories))
+
+    def filter_calories(self, queryset, name, value):
+        """calories_limit is for all servings together; recipes store calories per serving."""
+        return queryset.filter(calories__lte=value / self.servings_value())
+
+    def filter_favoured(self, queryset, name, value):
+        if value is None or self.user() is None:
+            return queryset
+        return queryset.filter(favoured=value)  # annotated by queries.recipe_stats
+
+    def filter_favourite_category(self, queryset, name, value):
+        if not value or self.user() is None:
+            return queryset
+        favourite = Recipe.categories.through.objects.filter(recipe=OuterRef('pk'), category__favoured_by=self.user())
+        return queryset.filter(Exists(favourite))
+
+    def filter_sufficient_ingredients(self, queryset, name, value):
+        """Recipes the user can cook right now for the requested servings."""
+        if not value or self.user() is None:
+            return queryset
+        return queryset.filter(~Exists(queries.missing_ingredients(OuterRef('pk'), self.user(), self.servings_value())))

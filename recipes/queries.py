@@ -17,7 +17,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 
 from recipes.models.categorical import UserIngredient
-from recipes.models.recipe import Rating, Recipe, RecipeIngredient, SubmitStatuses
+from recipes.models.recipe import Rating, Recipe, RecipeIngredient, RecipePhoto, SubmitStatuses
 from recipes.models.user import User, UserReport
 
 
@@ -122,3 +122,43 @@ def ingredient_stats(user=None):
         'self_recipe_count': _total(RecipeIngredient.objects.filter(ingredient=OuterRef('pk'), recipe__user=user)),
         'self_amount': Subquery(owned.values('amount')[:1], output_field=amount_field),
     }
+
+
+# Recipes.
+
+
+def recipe_rating_count(since=None):
+    return _total(_since(Rating.objects.filter(recipe=OuterRef('pk')), since))
+
+
+def recipe_avg_rating(since=None):
+    """NULL without ratings, as for users."""
+    return _aggregate(_since(Rating.objects.filter(recipe=OuterRef('pk')), since), 'recipe', Avg('stars'), FloatField())
+
+
+def recipe_stats(user=None):
+    """For lists: rating stats, the first photo's file name, and whether the user favoured it."""
+    cover = RecipePhoto.objects.filter(recipe=OuterRef('pk')).order_by('number').values('photo')[:1]
+    favoured = (
+        Exists(User.objects.filter(pk=user.pk, fav_recipes=OuterRef('pk')))
+        if user
+        else Value(None, output_field=BooleanField())
+    )
+    return {
+        'rating_count': recipe_rating_count(),
+        'avg_rating': recipe_avg_rating(),
+        'cover': Subquery(cover),
+        'favoured': favoured,
+    }
+
+
+def recipe_detail_stats():
+    return {'favoured_count': _total(Recipe.favoured_by.through.objects.filter(recipe=OuterRef('pk')))}
+
+
+def missing_ingredients(recipe, user, servings: int):
+    """The recipe's ingredient rows the user doesn't have enough of; `recipe` may be an OuterRef."""
+    needed = F('amount') * Value(servings, output_field=DecimalField())
+    enough = UserIngredient.objects.filter(user=user, ingredient=OuterRef('ingredient'), amount__gte=OuterRef('needed'))
+    rows = RecipeIngredient.objects.filter(recipe=recipe).annotate(needed=needed)
+    return rows.filter(~Exists(enough))

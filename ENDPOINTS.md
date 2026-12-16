@@ -102,296 +102,59 @@ Your ingredients at home, keyed by ingredient id. Recipes use it for `cookable_p
 | `DELETE /inventory/{ingredient_id}/` | | 204 |
 
 
-## Recipe - /recipe/:
+## Recipes - /recipes/
 
-- **Create Recipe**: `POST /recipe`
+A recipe starts as an unsubmitted draft. The owner adds categories, photos, instructions and ingredients, then
+submits it; a moderator accepts (publishes) or denies it. Moderators' own submissions are published directly.
+**Any edit to a recipe or its parts turns it back into an unsubmitted draft**, published or not.
 
-    _Roles_: Verified
+Who sees what: published recipes are public; owners see all of their own; moderators and admins also see submitted
+ones. Anything else is a 404.
 
-    _Request Body_:
-    ```json
-    {
-      "categories": [1, 2], // List of IDs
-      "name": "Recipe Name",
-      "title": "Recipe Title",
-      "prep_time": 30,
-      "calories": 1350
-    }
-    ```
+| Method & path | Roles | Body | Response |
+| --- | --- | --- | --- |
+| `GET /recipes/` | All | | 200, paginated recipe rows |
+| `POST /recipes/` | Verified | `name`, `title`, `prep_time`, `calories`, `categories` (ids, at most 10) | 201, recipe detail; 429 over the daily quota (5, moderators 20) |
+| `GET /recipes/{id}/` | All | | 200, recipe detail |
+| `PATCH /recipes/{id}/` | Owner | any of the create fields | 200, recipe detail |
+| `DELETE /recipes/{id}/` | Owner | | 204 |
+| `POST /recipes/{id}/photos/` | Owner | multipart: `photo`, `number`? | 201 `{id, number, photo}`; at most 10 |
+| `PATCH /recipes/{id}/photos/{photo_id}/` | Owner | `photo`?, `number`? | 200 `{id, number, photo}` |
+| `DELETE /recipes/{id}/photos/{photo_id}/` | Owner | | 204 |
+| `POST /recipes/{id}/instructions/` | Owner | multipart: `title`, `content`, `photo`?, `number`? | 201 `{id, number, photo, title, content}`; at most 15 |
+| `PATCH /recipes/{id}/instructions/{instruction_id}/` | Owner | any of the above | 200, the instruction |
+| `DELETE /recipes/{id}/instructions/{instruction_id}/` | Owner | | 204 |
+| `PUT /recipes/{id}/ingredients/{ingredient_id}/` | Owner | `amount` (per serving, at least 0.01) | 201 when added, 200 when changed `{ingredient, amount}`; sets, does not add; at most 20 |
+| `DELETE /recipes/{id}/ingredients/{ingredient_id}/` | Owner | | 204 |
+| `POST /recipes/{id}/submit/` | Owner | | 200 `{"submit_status"}`; 400 if categories, photos, instructions or ingredients are missing; 409 unless unsubmitted |
+| `POST /recipes/{id}/accept/` | Moderator, Admin | | 200 `{"submit_status": "ACCEPTED"}`; 409 unless submitted |
+| `POST /recipes/{id}/deny/` | Moderator, Admin | `deny_message`? | 200 `{"submit_status": "DENIED"}`; 409 unless submitted |
+| `POST /recipes/{id}/cook/` | Verified | `servings`? (default 1) | 204; takes the ingredients out of your inventory; 400 if you don't have enough |
+| `PUT /recipes/{id}/favourite/` | Verified | | 204; published recipes only |
+| `DELETE /recipes/{id}/favourite/` | Verified | | 204 |
 
-- **Update Recipe**: `PUT /recipe/<recipe_id>`
-    
-    _Roles_: Verified (creator of the recipe)
+Photos and instructions are numbered from 1 in display order. Adding or moving one to a `number` shifts the others;
+numbers past the end are clamped, and leaving `number` out appends.
 
-    _Request Body_:
-    ```json
-    {
-      "categories": [2, 3], // List of IDs
-      "name": "Recipe New Name",
-      "title": "Recipe New Title",
-      "prep_time": 25,
-      "calories": 1500
-    }
-    ```
+**Recipe row**: `id`, `photo` (the first photo or null), `user` `{id, photo, name, created_at}`, `name`, `title`,
+`prep_time`, `calories` (per serving), `created_at`, `submit_status`, `deny_message` (owner only, else null),
+`rating_count`, `avg_rating` (null without ratings), `favoured` (null when anonymous).
 
-- **Delete Recipe**: `DELETE /recipe/<recipe_id>`
+**Recipe detail**: the row plus `cookable_portions` (how many servings your inventory covers; null when anonymous or
+the recipe has no ingredients), `favoured_count`, `categories` `[{id, photo, name}]`, `ingredients`
+`[{ingredient: {id, photo, unit, name}, amount}]`, `photos` and `instructions` (in order).
 
-    _Roles_: Verified (creator of the recipe)
+**List query parameters**:
 
-- **Add Recipe Photo**: `POST /recipe/photo/<recipe_id>`
+- `search` - words matched against name and title.
+- `user` - author id. `submit_status` - defaults to `ACCEPTED`; any status for your own recipes (with `user` set to
+  your id), `SUBMITTED` for moderators and admins; otherwise 400.
+- `categories` - comma-separated ids, any of them. `favourite_category`, `favoured` (`true`, signed in).
+- `prep_time_limit` (minutes), `calories_limit` (for all servings), `servings` (default 1),
+  `sufficient_ingredients` (`true`: recipes your inventory covers for `servings`).
+- `ordering` from `name`, `rating_count`, `avg_rating`, `prep_time`, `calories`, `created_at`; `window` (days,
+  applies to `rating_count` and `avg_rating`); `page`, `page_size`.
 
-    _Roles_: Verified (creator of the recipe)
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "number": 1
-    }
-    ```
-
-- **Update Recipe Photo**: `PUT /recipe/photo/<photo_id>`
-    
-    _Roles_: Verified (creator of the recipe)
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "number": 2
-    }
-    ```
-
-- **Remove Recipe Photo**: `DELETE /recipe/photo/<photo_id>`
-
-    _Roles_: Verified (creator of the recipe)
-
-- **Add Recipe Instruction**: `POST /recipe/instruction/<recipe_id>`
-
-    _Roles_: Verified (creator of the recipe)
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "number": 1,
-      "title": "Instruction Title", 
-      "content": "Instruction Content"
-    }
-    ```
-
-- **Update Recipe Instruction**: `PUT /recipe/instruction/<instruction_id>`
-
-    _Roles_: Verified (creator of the recipe)
-
-    _Request Body_:
-    ```json
-    {
-      "photo": <@file.jpg>,
-      "number": 2,
-      "title": "New Instruction Title", 
-      "content": "New Instruction Content"
-    }
-    ```
-
-- **Remove Recipe Instruction**: `DELETE /recipe/instruction/<instruction_id>`
-
-    _Roles_: Verified (creator of the recipe)
-
-- **Add Ingredient to Recipe**: `POST /recipe/ingredient/<recipe_id>/<ingredient_id>`
-
-    - Adds, adds amount, subtracts amount or removes ingredient from recipe
-
-    _Roles_: Verified (creator of the recipe)
-
-    _Request Body_:
-    ```json
-    {
-      "amount": 10.50
-    }
-    ```
-
-- **Remove Ingredient from Recipe**: `DELETE /recipe/ingredient/<recipe_id>/<ingredient_id>`
-
-    - Remove ingredient completely from recipe
-
-    _Roles_: Verified (creator of the recipe)
-
-- **Submit Recipe**: `PUT /recipe/submit/<recipe_id>`
-
-    - Checks if needed instruction etc. are present and recipe is unsubmitted
-    - Submits recipe to be accepted or denied by moderators
-    - If submitted by moderator then gets automatically accepted
-
-    _Roles_: Verified (creator of the recipe)
-
-- **Accept Recipe Submission**: `PUT /recipe/accept/<recipe_id>`
-
-    - Makes recipe publicly visible 
-
-    _Roles_: Admin, Moderator
-
-- **Deny Recipe Submission**: `PUT /recipe/deny/<recipe_id>`
-
-    - Removes recipe from submitted to be edited
-
-    _Roles_: Admin, Moderator
-
-- **"Cook" Recipe**: `POST /recipe/cook/<recipe_id>`
-    
-    - Removes amount of ingredients needed to cook the recipe from the user's ingredient inventory
-
-    _Roles_: Verified
-
-    _Request Body_:
-    ```json
-    {
-      "servings": 3 // Optional
-    }
-    ```
-
-- **Toggle Recipe Favoured Status**: `POST /recipe/change-favourite/<recipe_id>`
-    
-    - Adds the recipe to user's favourites and vice versa
-
-    _Roles_: Verified
-
-- **Get Recipe Detail**: `GET /recipe/detail/<recipe_id>`
-
-    - Receive detail of visible recipe
-
-    _Roles_: All
-
-    _Response_:
-    ```json
-    {
-      "id": 2,
-      "submit_status": "ACCEPTED",
-      "deny_message": null,
-      "user": {
-        "id": 1,
-        "photo": "URL/to/photo",
-        "name": "Jane",
-        "created_at": "2023-03-11T00:00:00Z"
-      },
-      "name": "Recipe Name",
-      "title": "Recipe Title",
-      "prep_time": 25,
-      "calories": 1240,
-      "created_at": "2023-07-11T00:00:00Z",
-      "rating_count": 1355,
-      "avg_rating": 3.24,
-      "favoured": false,
-      "photo": "URL/to/photo",
-      "cookable_portions": 3,
-      "favoured_count": 124,
-      "categories": [
-        {
-          "id": 1,
-          "photo": "URL/to/photo",
-          "name": "Italian"
-        },
-        ...
-      ],
-      "ingredients": [
-        {
-          "ingredient": {
-            "id": 2,
-            "photo": "URL/to/photo",
-            "unit": "kg",
-            "name": "Tomatoes"
-          },
-          "amount": 10.50
-        },
-        ...
-      ],
-      "photos": [
-        {
-          "id": 1,
-          "photo": "URL/to/photo"
-        },
-        ...
-      ],
-      "instructions": [
-        {
-          "id": 1,
-          "photo": "URL/to/photo",
-          "title": "Title of instruction",
-          "content": "Content of instruction"
-        },
-        ...
-      ]
-    }
-    ```
-
-- **Filter and Search for Recipes**: `GET /recipe/filter/paged`
-
-    - Filters and orders visible recipes by criteria
-    - Receive paginated response
-
-    _Roles_: All
-
-    _Ordering Parameters_:
-    ```json
-    [
-      "name", 
-      "rating_count", 
-      "avg_rating", 
-      "prep_time", 
-      "calories", 
-      "created_at"
-    ]
-    ```
-    _Query Parameters_:
-    ```json
-    {
-      "categories": [1, 4, 65, 221], // List IDs, has to have all
-      "user": 234,
-      "submit_status": "ACCEPTED", // Optional, role-gated
-      "calories_limit": 112,
-      "servings": 12, // For calories_limit and sufficient_ingredients
-      "prep_time_limit": 30,
-      "favourite_category": false, // False -> All
-      "sufficient_ingredients": false, // False -> All, inventory items
-      "favoured": true, // False -> All
-      "search_string": "Italian Pizza",
-      "order_by": ["name", "-created_at"],
-      "order_time_window": 7, // In days
-      "page": 1,
-      "page_size": 25
-    }
-    ```
-    _Response_:
-    ```json
-    {
-      "count": 50, // From all pages
-      "page": 1,
-      "page_size": 25,
-      "results": [
-        {
-          "id": 2,
-          "submit_status": "ACCEPTED",
-          "deny_message": null,
-          "user": {
-            "id": 1,
-            "photo": "URL/to/photo",
-            "name": "Jane",
-            "created_at": "2023-03-11T00:00:00Z"
-          },
-          "name": "Recipe Name",
-          "title": "Recipe Title",
-          "prep_time": 25,
-          "calories": 1240,
-          "created_at": "2023-07-11T00:00:00Z",
-          "rating_count": 1355,
-          "avg_rating": 3.24,
-          "favoured": false,
-          "photo": "URL/to/photo"
-        },
-        ...
-      ]
-    }
-    ```
 
 ## Rating - /rating/:
 
