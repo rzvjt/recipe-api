@@ -11,8 +11,8 @@
 A REST API backend for a recipe site, built with Django and Django REST Framework. Users register,
 verify their email and publish recipes, which moderators review before they become public. Each user
 keeps an inventory of the ingredients they have, and recipes can be filtered and sorted by how many
-portions the user could cook from it. Recipes are rated with stars, text and a photo, and recipes,
-ratings and users can be reported to moderators.
+portions the user could cook from it. Recipes are rated with stars, text and a photo, and users can be
+reported to moderators.
 
 The project is the API only. Links in emails (verification, password reset) point to a frontend at
 the configurable `APP_FRONTEND_URL`, which is not part of this repository.
