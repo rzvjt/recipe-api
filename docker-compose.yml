@@ -19,8 +19,9 @@ services:
     build: .
     env_file: .env
     volumes:
-      - ./media:/app/media
-      - ./database:/app/database
+      # :z labels the folders for SELinux hosts (Fedora, RHEL) so the container can write to them; ignored elsewhere
+      - ./media:/app/media:z
+      - ./database:/app/database:z
     ports:
       - "8000:8000"
     depends_on:
