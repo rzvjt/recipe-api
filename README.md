@@ -5,6 +5,7 @@
 ![Django 5.2](https://img.shields.io/badge/django-5.2-092E20?logo=django&logoColor=white)
 ![DRF 3.18](https://img.shields.io/badge/DRF-3.18-A30000)
 ![PostgreSQL 16](https://img.shields.io/badge/postgresql-16-4169E1?logo=postgresql&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 

@@ -162,6 +162,11 @@ LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
     'loggers': {
+        # Replaces Django's default 'django' config, whose console handler would print every record a second time.
+        'django': {
+            'handlers': ['app'],
+            'propagate': False,
+        },
         # Pillow emits a lot of debug noise on image loads; keep it at ERROR.
         'PIL': {
             'handlers': ['app'],

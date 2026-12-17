@@ -550,7 +550,7 @@ class TestMedia(APITestCase):
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND, url)
 
     def test_sibling_directory_with_same_prefix(self):
-        # The old check compared string prefixes, so test_media_evil/ passed as being inside test_media/.
+        # A plain string-prefix check would take test_media_evil/ for a folder inside test_media/.
         sibling = media_utils.TEST_MEDIA_ROOT.parent / f'{media_utils.TEST_MEDIA_ROOT.name}_evil'
         sibling.mkdir(exist_ok=True)
         self.addCleanup(shutil.rmtree, sibling)

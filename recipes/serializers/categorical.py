@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from django.conf import settings
 from rest_framework import serializers
 
@@ -63,12 +61,3 @@ class InventorySerializer(serializers.ModelSerializer):
         ):
             raise serializers.ValidationError('inventory limit exceeded.')
         return attrs
-
-
-# Used by the recipe ingredient view until 4.6.
-class AmountSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2)
-
-
-class AmountValueSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
