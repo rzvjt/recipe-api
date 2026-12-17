@@ -39,8 +39,9 @@ Then start the API and a PostgreSQL 16 database:
 docker compose up --build
 ```
 
-The API is served at `http://localhost:8000/`. Migrations run on startup, uploaded media is kept in
-`./media`, and emails are printed to the container log (`APP_EMAIL_BACKEND=console`).
+The API is served at `http://localhost:8000/`. Migrations run on startup. With the defaults from
+`.env.example`, uploads are kept in `./media` and emails are printed to the container log; see
+[Configuration](#configuration) to use S3 or SMTP instead.
 
 
 ## Development
